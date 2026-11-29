@@ -25,7 +25,7 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 		ax.add_patch(Rectangle((when-duration*.325,min(op,cl)),duration*.65,abs(cl-op) or max(hi-lo,.01)*.02,facecolor=color,edgecolor=color,alpha=.8,zorder=2))
 	last=x(data['end'])
 	if indicators:
-		for selector,names,color,width in [('plotted_fast_ma',('fast_moving_average',),'#1F77B4',1.3),('plotted_slow_ma',('slow_moving_average',),'#FF8C00',1.8),('plotted_bollingers',('bollinger_upper','bollinger_lower'),'#FF69B4',1.3)]:
+		for selector,names,color,width in [('plotted_fast_ma',('fast_moving_average',),'#1F77B4',1.3),('plotted_slow_ma',('slow_moving_average',),'#FF8C00',1.8),('plotted_bollingers',('bollinger_upper','bollinger_lower'),'#D4AF37',1.3)]:
 			selected=o[selector];rows=layers.get(selected,{}).get('indicators',[])
 			for name in names:
 				values=[r[name] if finite(r.get(name)) else np.nan for r in rows]
@@ -58,6 +58,17 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 					ax.add_patch(Rectangle((left,bottom),right-left,top-bottom,facecolor=color,alpha=.45,edgecolor='none',zorder=.3))
 					key=(label,selected,color)
 					if key not in zone_labels:handles.append(Patch(facecolor=color,alpha=.45,label=label+' ('+selected+')'));zone_labels.add(key)
+		selected=o.get('plotted_outside_range_zone','1h')
+		outside_rows=sorted(layers.get(selected,{}).get('indicators',[]),key=lambda r:pd.Timestamp(r['completed_at']).value)
+		for index,row in enumerate(outside_rows):
+			if not (row.get('outside_bearish_range_zone') or row.get('outside_bullish_range_zone')):continue
+			upper,lower=row.get('bollinger_upper'),row.get('bollinger_lower')
+			if not all(finite(v) for v in (upper,lower)) or upper<=lower:continue
+			left=max(x(row['completed_at']),x(data['start']));right=min(x(outside_rows[index+1]['completed_at']) if index+1<len(outside_rows) else x(data['end']),x(data['end']))
+			if right<=left:continue
+			color='#A8556D';label='Outside range zone ('+selected+')'
+			ax.add_patch(Rectangle((left,lower),right-left,upper-lower,facecolor=color,alpha=.45,edgecolor='none',zorder=.4,label=label))
+			if label not in zone_labels:handles.append(Patch(facecolor=color,alpha=.45,label=label));zone_labels.add(label)
 		if o.get('shade_trend_zones',True):
 			trend_rows=sorted(layers.get(o.get('plotted_trend_and_universal_zones','4h'),{}).get('indicators',[]),key=lambda r:pd.Timestamp(r['completed_at']).value)
 			for index,row in enumerate(trend_rows):
@@ -114,9 +125,9 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 			price=event.get('price') or fallback_price(event['time'])
 			if price is None:continue
 			owner=event.get('strategy_type','cross');when=x(event['time'])
-			ax.scatter(when,price,marker=trade_marker(event),s=150 if owner=='range' else 70,facecolors=EXIT_COLOR,edgecolors=EXIT_COLOR,linewidths=1.2,zorder=5)
+			ax.scatter(when,price,marker=trade_marker(event),s=150 if owner=='range' else 70,facecolors=EXIT_COLOR,edgecolors=EXIT_COLOR,linewidths=3.0 if owner=='range' else 1.8 if owner=='post_stretch_range' else 1.2,zorder=5)
 			ax.annotate('EXIT',(when,price),xytext=(0,9),textcoords='offset points',ha='center',fontsize=7)
-		for label,marker,color in legend_styles():handles.append(Line2D([0],[0],marker=marker,linestyle='None',color=color,label=label))
+		for label,marker,color in legend_styles():handles.append(Line2D([0],[0],marker=marker,linestyle='None',color=color,markeredgewidth=3.0 if label.startswith('Range ') and label.endswith('exit') else 1.,label=label))
 	if lux_algo_symbols:
 		for event in signals or []:
 			price=event.get('price')

@@ -3,7 +3,7 @@ from dataclasses import dataclass,asdict
 import math
 import pandas as pd
 
-SELECTORS=('plotted_range_zone','plotted_stretch_zones','plotted_fast_ma','plotted_slow_ma','plotted_bollingers','plotted_candlesticks','plotted_ichimoku_cloud','plotted_trend_and_universal_zones')
+SELECTORS=('plotted_range_zone','plotted_stretch_zones','plotted_fast_ma','plotted_slow_ma','plotted_bollingers','plotted_candlesticks','plotted_ichimoku_cloud','plotted_trend_and_universal_zones','plotted_outside_range_zone')
 
 @dataclass(frozen=True)
 class PlotOptions:
@@ -15,6 +15,7 @@ class PlotOptions:
 	plotted_candlesticks:str='4h'
 	plotted_ichimoku_cloud:str='4h'
 	plotted_trend_and_universal_zones:str='4h'
+	plotted_outside_range_zone:str='1h'
 	candlestick_type:str='regular'
 	shade_universal_peak_trough_zones:bool=True
 	universal_zone_gradient_candles:int=2
@@ -126,6 +127,9 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 			if tf==options.plotted_trend_and_universal_zones and options.shade_universal_peak_trough_zones:
 				from universal_plot_zones import annotate_universal_zones
 				frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple)
+			if tf==options.plotted_outside_range_zone:
+				from range_outside_zone import annotate_outside_range_zones
+				frame=annotate_outside_range_zones(frame,getattr(settings,'exit_range_position_outside_range_zone_candles',2),getattr(settings,'outside_range_zone_gradient_candles',1))
 			visible=frame.loc[(frame.index>=start)&(frame.completed_at<=end)]
 			transformed=heikin_ashi(frame) if options.candlestick_type=='heikin_ashi' and tf==options.plotted_candlesticks else frame
 			candles=transformed.loc[visible.index]
@@ -141,6 +145,9 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 			if tf==options.plotted_trend_and_universal_zones and options.shade_universal_peak_trough_zones:
 				from universal_plot_zones import UNIVERSAL_FIELDS
 				names=names+UNIVERSAL_FIELDS
+			if tf==options.plotted_outside_range_zone:
+				from range_outside_zone import OUTSIDE_ZONE_FIELDS
+				names=names+OUTSIDE_ZONE_FIELDS
 			rows=_records(indicator_frame,names)
 			for r,(_,row) in zip(rows,indicator_frame.iterrows()):
 				bull,bear=transition_zones(float(row.close),row,settings);r.update(bullish_transition=bool(bull),bearish_transition=bool(bear))

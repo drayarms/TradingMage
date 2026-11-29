@@ -35,6 +35,8 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			owner,ticker=key;book=self.p.books[owner];calendar=book.market_data['execution_sessions'];position=book.positions.get(ticker)
 			if pd.Timestamp(when)>=order['expires']:self.finish(key,when,'expired');continue
 			if order['exit_order'] and position is not order['position']:self.finish(key,when,'cancelled_stale_position');continue
+			if not order['exit_order'] and self.p.outside_range_entry_reason(owner,ticker,order['side'],when):
+				self.finish(key,when,'cancelled_position_outside_range_zone');continue
 			if not order['exit_order'] and self.p.trend_entry_opposing_1h_trend(owner,ticker,order['side'],when):
 				self.finish(key,when,'cancelled_trend_opposing_1h_trend');continue
 			if not order['exit_order'] and owner.startswith('trend_'):

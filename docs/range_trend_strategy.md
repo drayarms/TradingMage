@@ -72,22 +72,71 @@ Attempt-based trend exits bypass range gradient suppression and obey supported s
 
 The current `run_range_cross_test.sh` adds all four arguments and preserves the supplied `false` settings for the two opposing-trend range switches. Live configuration can supply these arguments in `RANGE_TREND_SETTINGS_JSON`.
 
-### Exit range positions outside the range zone
+### Native-timeframe outside-range zones
 
-`exit_range_position_outside_range_zone=true` (default) adds an exit to **both normal and post-stretch range positions**. Directly below it, `exit_range_position_outside_range_zone_candles=2` selects a positive integer n of **consecutive completed native 4h Heikin-Ashi candles**. This replaces the previous single completed 1h candle confirmation; 1h HA data no longer confirms this exit.
+`outside_range_zone_timeframe=1h` selects the timeframe governing all six
+outside-range entry blockers and forced exits (`1h` or `4h`). Every component
+uses that same native timeframe: its range state, HA run, Bollinger breach,
+and Bollinger gradients. Only completed candles are eligible.
 
-The latest completed native 4h context must explicitly be non-ranging, and:
+`exit_range_position_outside_range_zone_candles=2` controls the HA run length.
+`outside_range_zone_gradient_candles=1` separately controls gradient spacing g:
 
-- Long: the most recent n 4h HA candles must all be red with no upper wick; the **latest** HA candle's low must be **strictly below** the latest completed 4h lower Bollinger.
-- Short: the most recent n 4h HA candles must all be green with no lower wick; the **latest** HA candle's high must be **strictly above** the latest completed 4h upper Bollinger.
+- Latest gradient = band[t] - band[t-g].
+- Previous gradient = band[t-g] - band[t-2g].
 
-Use the established wick tolerance (`1e-10 * max(abs(open), abs(close), 1)`). A wick, opposing color, doji or invalid candle interrupts the consecutive confirmation count; insufficient history cannot qualify. The prior candles need to satisfy color/wick requirements, while the existing band-breach and outside-range checks apply to the latest completed 4h context. The count does not require all confirmation candles to have formed outside the range zone or after entry. Count observed native candles rather than elapsed clock hours across nights/weekends.
+A **seed** must satisfy all original conditions at its own completed candle:
+non-ranging state, at least the configured consecutive wickless HA count,
+a strict breach of the corresponding band, and the configured signed gradient
+comparison. Bearish seeds require red HA without upper wicks, low below the
+lower band, lower gradient negative and less than its previous gradient.
+Bullish seeds mirror this with green HA without lower wicks, high above the
+upper band, and upper gradient positive and greater than its previous gradient.
 
-All data comes from regular native 4h OHLC transformed to HA, regardless of plotted timeframe or display candle type. `heikin_ashi_filter_candles` and other 1h HA-run switches remain independent. Equal band touches and incomplete candles do not qualify. The shared simulation/live portfolio prepares the same causal confirmation context.
+Once seeded, subsequent candles only require the same HA color and a strict
+breach of that side's band. Wicks, range state, gradient values, and minimum
+wickless count no longer constrain continuation. A different color, a doji,
+invalid data, or a failed band breach ends the zone. Restarting requires a
+full seed again, including when the failed breach occurs within one color streak.
 
-All prior exit behavior remains in place. This exit uses reason `range_position_outside_range_zone` and **does not bypass three-gradient suppression**. Blocked exits follow the existing remembered-intent/retry logic and execute when suppression clears. Existing higher-priority exits, session/calendar restrictions and later-bar extended-hours DAY-limit execution rules remain effective. Disabled-strategy shadow range positions use the same decision rule without entering actual PnL/capital. It does not affect trend positions or entry eligibility.
+This is equivalent to scanning backward within the latest completed candle's
+uninterrupted color streak for the most recent full seed, then verifying every
+subsequent candle through the current one against the minimal continuation
+condition. Trading acts only on the current completed candle's membership.
+Historical shading begins at an actual qualifying seed, never at an earlier
+unqualified candle or a candle that only qualifies using future information.
+The precomputed forward state is prefix-causal and equivalent to that backward
+scan. HA counts and gradients use only native completed candles; no turning-point
+reset is applied. Bollingers remain based on regular native OHLC.
 
-The command places the new count immediately below the exit switch, retains the supplied `true` settings for both potential-unprofitable-trend switches, and uses the supplied end value `2026-11-18T20:00:00-04:00`. Live configuration can set both outside-range arguments in `RANGE_TREND_SETTINGS_JSON`.
+Six independent switches default to true:
+
+- `force_exit_range_position_outside_range_zone`
+- `force_exit_range_stretch_position_outside_range_zone`
+- `force_exit_trend_position_outside_range_zone`
+- `block_range_entry_position_outside_range_zone`
+- `block_range_stretch_entry_position_outside_range_zone`
+- `block_trend_entry_position_outside_range_zone`
+
+Entry blockers cover initial entries, additions, and pending orders before
+precedence replacement and adverse-entry attempt counting. Forced exits bypass
+the gradient veto and preserve their pending execution intent; trading sessions,
+holidays, later-bar extended-hours limits, and volume constraints still apply.
+Shadow books use the same rules independently of enabled live strategies.
+
+`plotted_outside_range_zone=1h` independently selects `1h` or `4h` for display.
+Both directions use the same darker burgundy shading (#A8556D, alpha .45),
+spanning the chosen native Bollinger gap from the candle's completion onward.
+The legend lists this under Zones. The general `indicators` display switch
+controls visibility; hiding the plot or changing its selector does not change
+trading decisions. Run length and gradient spacing are shared by plot and
+trading calculations. Both timeframes use the same classification function.
+
+The latest supplied test command sets all six switches false, trading and
+plotting timeframes to 1h, and gradient spacing to 1. Other supplied command
+values, including dates, 1h bands/candles and 4h trend filters, are retained.
+All trading settings can also be set in `RANGE_TREND_SETTINGS_JSON`; the plotting
+selector belongs to `RANGE_TREND_ANALYSIS_JSON` in live configuration.
 
 ### Opposing-trend filters for normal and stretch ranges
 
@@ -104,7 +153,7 @@ The two previously shared `range` switches now apply **only to normal ranges**. 
 
 A completed native 4h short trend blocks long entries and triggers exits when the corresponding class/action switch is on; a completed long trend does the reverse. Either enabled trend-classification branch can establish the direction. Chart shading and `trend_strategy_enabled` do not control the analysis. If both directions are present, either side is opposing; same-side-only trends do not trigger these filters. Enabled and disabled-strategy shadow books follow their class's policy, with shadows excluded from actual PnL/capital.
 
-Entry filters run before precedence replacement and before pending fills; untouched pending entries are canceled only when their own class's entry switch is enabled. Required exits retain reason `range_opposing_trend`, bypass three-gradient suppression, clear old blocked exit intents and supersede ordinary pending exits. Previously requested exits keep their execution priority. Session/calendar and extended-hours DAY-limit rules remain in place. These changes do not alter the separate `exit_range_position_outside_range_zone` feature or other range exits.
+Entry filters run before precedence replacement and before pending fills; untouched pending entries are canceled only when their own class's entry switch is enabled. Required exits retain reason `range_opposing_trend`, bypass three-gradient suppression, clear old blocked exit intents and supersede ordinary pending exits. Previously requested exits keep their execution priority. Session/calendar and extended-hours DAY-limit rules remain in place. These switches are independent of the six outside-range controls and other range exits.
 
 The supplied command uses:
 
@@ -115,7 +164,7 @@ force_range_exits_on_opposing_trend_filter_enabled=false \
 force_range_stretch_exits_on_opposing_trend_filter_enabled=false \
 ```
 
-The remaining supplied settings are retained, including `exit_range_position_outside_range_zone=false`. Live configuration can supply the same four switches in `RANGE_TREND_SETTINGS_JSON`.
+The remaining supplied settings are retained; the latest outside-range switches are documented above. Live configuration can supply the same four switches in `RANGE_TREND_SETTINGS_JSON`.
 
 ## Net capital and virtual-ledger comparison
 
@@ -235,3 +284,8 @@ flags, chart settings, and whether trend trading itself is enabled. Disabled
 strategy shadow positions follow the same flags. The test command keeps all
 three hourly entry blockers false and places these three true exit flags
 immediately after them.
+
+
+Chart styling: both Bollinger bands are gold (#D4AF37). Normal-range exit
+triangles use a 3-point stroke; range-stretch exits use a 1.8-point stroke.
+Entry styles and turquoise/pink trade colors remain as configured.
