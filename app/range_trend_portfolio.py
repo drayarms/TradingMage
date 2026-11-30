@@ -141,8 +141,8 @@ class RangeTrendPortfolio(LowerTimeframeTrendPolicy,StrategyPortfolio):
 			if self.bt._close_position(book,event):
 				book.trade_events[-1]['exit_reason']='range_opposing_trend';self.sync(owner)
 	def outside_exit_context(self,ticker,when):
-		"""Use the completed candle of the outside-zone timeframe, not plot selectors."""
-		indexes=self.hourly_outside_indexes if self.settings.outside_range_zone_timeframe=='1h' else self.four_hour_outside_indexes
+		"""Use completed 4h FMA and ATR independently of outside-zone detection."""
+		indexes=self.four_hour_outside_indexes
 		cached=indexes.get(ticker)
 		if cached is None:return None
 		times,rows=cached

@@ -119,7 +119,7 @@ Six independent switches default to true:
 - `block_trend_entry_position_outside_range_zone`
 
 Entry blockers cover initial entries, additions, and pending orders before
-precedence replacement and adverse-entry attempt counting. Outside-zone detection arms a per-ticker, per-class exit (trend long and short share a class). The arm survives zone disappearance and live evaluation cycles until the class is flat. An exit is requested when the execution price is strictly within `fast_ma_proximity_atr_multiple * ATR` of the fast average, using the latest completed `outside_range_zone_timeframe` context. Both approach directions and same-evaluation triggers qualify. Forced exits bypass
+precedence replacement and adverse-entry attempt counting. Outside-zone detection arms a per-ticker, per-class exit (trend long and short share a class). The arm survives zone disappearance and live evaluation cycles until the class is flat. An exit is requested when the execution price is strictly within `fast_ma_proximity_atr_multiple * ATR` of the fast average, using the latest completed 4h fast average and 4h ATR, independently of `outside_range_zone_timeframe` (which still controls zone detection). Both approach directions and same-evaluation triggers qualify. Forced exits bypass
 the gradient veto and preserve their pending execution intent; trading sessions,
 holidays, later-bar extended-hours limits, and volume constraints still apply.
 Shadow books use the same rules independently of enabled live strategies.
