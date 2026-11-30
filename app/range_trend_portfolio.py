@@ -4,41 +4,44 @@ from strategy_portfolio import StrategyPortfolio
 from range_trend_settings import STRATEGY_NAME
 from trend_strategy import entry_reason,exit_reason,observe_band_visit
 import math
+from lower_timeframe_trend import LowerTimeframeTrendPolicy,PREFIX as LOWER_PREFIX,OWNERS as LOWER_OWNERS
 from trend_entry_guard import PotentialUnprofitableTrendGuard
 from range_outside_zone import annotate_outside_range_zones,outside_range_active,OUTSIDE_RANGE_FLAGS,OUTSIDE_CONTEXT_FIELDS,OUTSIDE_ZONE_FIELDS
 from capital_exposure_report import NetAndLedgerExposureTracker,position_exposures
 
-FORCED_TREND_EXIT_REASONS=frozenset({'range_opposing_trend','range_opposing_1h_trend','trend_opposing_1h_trend','range_position_outside_range_zone','trend_position_outside_range_zone'})
+FORCED_TREND_EXIT_REASONS=frozenset({'range_opposing_trend','range_opposing_1h_trend','trend_opposing_1h_trend','range_position_outside_range_zone','trend_position_outside_range_zone','lower_timeframe_alignment_broken'})
 
-class RangeTrendPortfolio(StrategyPortfolio):
+class RangeTrendPortfolio(LowerTimeframeTrendPolicy,StrategyPortfolio):
 	def __init__(self,bt,settings,state,frames,base):
 		from backtester import SimState
 		super().__init__(bt,settings,state,frames,base)
 		self.hourly_outside_indexes={}
+		self.outside_exit_armed={}
 		self.four_hour_outside_indexes=self.build_outside_indexes(frames)
 		self.enabled['cross']=False
-		for side in ('long','short'):
-			owner='trend_'+side;book=SimState();book.market_data=state.market_data;book.last_price_by_ticker=self.prices;book.execution_price_index=state.execution_price_index
-			self.books[owner]=book;self.enabled[owner]=settings.trend_strategy_enabled;self.cursors[owner]=0
+		for owner in ('trend_long','trend_short')+LOWER_OWNERS:
+			book=SimState();book.market_data=state.market_data;book.last_price_by_ticker=self.prices;book.execution_price_index=state.execution_price_index
+			self.books[owner]=book;self.enabled[owner]=settings.lower_timeframe_based_trend_strategy_enabled if owner in LOWER_OWNERS else settings.trend_strategy_enabled;self.cursors[owner]=0
 			book.exit_allowed=lambda event,owner=owner:self.exit_allowed(owner,event)
 			book.on_position_closed=lambda ticker,when,owner=owner:self.position_closed(owner,ticker,when)
-			book.on_entry_filled=lambda ticker,side,when,owner=owner:self.trend_filled(owner,ticker,when)
+			book.on_entry_filled=lambda ticker,side,when,owner=owner:self.lower_filled(owner,ticker,when) if owner in LOWER_OWNERS else self.trend_filled(owner,ticker,when)
 			book.defer_exit=lambda event,side,owner=owner:self.limit_orders.submit(owner,event,side,exit_order=True)
 			book.defer_closed_exit=lambda event,owner=owner:self.limit_orders.defer_closed_exit(owner,event)
+		self.lower_states={};self.lower_hourly_indexes={}
 		self.hourly_trend_context={};self.hourly_trend_indexes={}
 		self.last_trend_reversal={};self.trend_band_visits={}
 		self.trend_entry_guard=PotentialUnprofitableTrendGuard();self.trend_entry_guard_events=[]
 		self.exposure=NetAndLedgerExposureTracker(frames)
 		self.aggregate.daily_max_exposure=self.exposure.daily_net
 		self.strategy_reports={k:dict(enabled=v,overall_pnl_history=[]) for k,v in self.enabled.items() if k!='cross'}
-		self.direction_reports={k:dict(overall_pnl_history=[]) for k in ('trend_long','trend_short','range_long','range_short','post_stretch_range_long','post_stretch_range_short')}
+		self.direction_reports={k:dict(overall_pnl_history=[]) for k in ('trend_long','trend_short','range_long','range_short','post_stretch_range_long','post_stretch_range_short')+LOWER_OWNERS}
 		self.realized_directions=dict.fromkeys(self.direction_reports,0.)
 		from range_trend_orders import RangeTrendLimitOrders
 		self.limit_orders=RangeTrendLimitOrders(self)
 	@staticmethod
-	def family(owner):return 'trend' if owner.startswith('trend_') else 'range'
+	def family(owner):return 'lower_timeframe_trend' if owner in LOWER_OWNERS else 'trend' if owner.startswith('trend_') else 'range'
 	def active(self,owner):return owner!='cross' and (self.enabled[owner] or self.settings.disabled_strategy_virtual_positions_enabled)
-	def direction(self,owner,side):return owner if owner.startswith('trend_') else owner+'_'+side
+	def direction(self,owner,side):return owner if owner.startswith('trend_') or owner in LOWER_OWNERS else owner+'_'+side
 	def range_event(self,ticker,when):return dict(super().range_event(ticker,when),strategy_name=STRATEGY_NAME)
 	def range_exposure(self,ticker,price,side=None):
 		return sum(book.positions[ticker].num_shares*price for owner,book in self.books.items() if owner in {'range','post_stretch_range'} and self.active(owner) and ticker in book.positions and (side is None or book.positions[ticker].side==side))
@@ -47,11 +50,12 @@ class RangeTrendPortfolio(StrategyPortfolio):
 		self.hourly_trend_context=build_hourly_trends(getattr(runs,'raw_frames',{}),self.settings,options)
 		self.hourly_trend_indexes={t:(pd.DatetimeIndex(f.completed_at),f.strong_long_trend.to_numpy(dtype=bool),f.strong_short_trend.to_numpy(dtype=bool)) for t,f in self.hourly_trend_context.items() if not f.empty}
 		self.hourly_outside_indexes=self.build_outside_indexes(self.hourly_trend_context)
+		self.lower_hourly_indexes={t:(pd.DatetimeIndex(f.completed_at),f.reindex(columns=('slow_moving_average','lower_timeframe_aligned_span_a','lower_timeframe_aligned_span_b','bollinger_upper','bollinger_lower','atr')).to_dict('records')) for t,f in self.hourly_trend_context.items()}
 	def build_outside_indexes(self,frames):
 		result={}
 		for ticker,frame in frames.items():
 			annotated=annotate_outside_range_zones(frame,self.settings.exit_range_position_outside_range_zone_candles,self.settings.outside_range_zone_gradient_candles)
-			result[ticker]=(pd.DatetimeIndex(annotated.completed_at),annotated.reindex(columns=OUTSIDE_CONTEXT_FIELDS).to_dict('records'))
+			result[ticker]=(pd.DatetimeIndex(annotated.completed_at),annotated.reindex(columns=OUTSIDE_CONTEXT_FIELDS+('fast_moving_average','atr')).to_dict('records'))
 		return result
 	def outside_range_condition(self,ticker,side,when):
 		indexes=self.hourly_outside_indexes if self.settings.outside_range_zone_timeframe=='1h' else self.four_hour_outside_indexes
@@ -89,6 +93,7 @@ class RangeTrendPortfolio(StrategyPortfolio):
 		flag='block_range_stretch_entries_on_opposing_trend_filter_enabled' if owner=='post_stretch_range' else 'block_range_entries_on_opposing_trend_filter_enabled'
 		return getattr(self.settings,flag) and self.range_opposing_trend(owner,ticker,side,when)
 	def entry_zone_reason(self,side,ticker,when,owner='range'):
+		if owner in LOWER_OWNERS:return None
 		if reason:=self.outside_range_entry_reason(owner,ticker,side,when):return reason
 		if owner.startswith('trend_'):return 'trend_opposing_1h_trend' if self.trend_entry_opposing_1h_trend(owner,ticker,side,when) else None
 		if self.range_entry_opposing_trend(owner,ticker,side,when):return 'range_opposing_trend'
@@ -99,7 +104,7 @@ class RangeTrendPortfolio(StrategyPortfolio):
 		key=(owner,event['ticker']);pending=self.limit_orders.pending.get(key);closed=self.limit_orders.closed_exit_intents.get(key)
 		# Preserve a forced exit's reason and intent until it can execute.
 		if (pending and pending['exit_order'] and pending['event'].get('exit_reason') in FORCED_TREND_EXIT_REASONS) or (closed and closed[0].get('exit_reason') in FORCED_TREND_EXIT_REASONS):return False
-		if owner.startswith('trend_') or event.get('exit_reason','').startswith('replaced_by_qualifying_'):return True
+		if owner.startswith('trend_') or owner in LOWER_OWNERS or event.get('exit_reason','').startswith('replaced_by_qualifying_'):return True
 		return super().exit_allowed(owner,event)
 	def process_opposing_1h_trend_exits(self,ticker,when):
 		flags={'range':'force_range_exits_on_opposing_1h_trend_filter_enabled','post_stretch_range':'force_range_stretch_exits_on_opposing_1h_trend_filter_enabled','trend_long':'force_trend_exits_on_opposing_1h_trend_filter_enabled','trend_short':'force_trend_exits_on_opposing_1h_trend_filter_enabled'}
@@ -135,14 +140,53 @@ class RangeTrendPortfolio(StrategyPortfolio):
 			event=dict(self.range_event(ticker,when),exit_reason='range_opposing_trend')
 			if self.bt._close_position(book,event):
 				book.trade_events[-1]['exit_reason']='range_opposing_trend';self.sync(owner)
+	def outside_exit_context(self,ticker,when):
+		"""Use the completed candle of the outside-zone timeframe, not plot selectors."""
+		indexes=self.hourly_outside_indexes if self.settings.outside_range_zone_timeframe=='1h' else self.four_hour_outside_indexes
+		cached=indexes.get(ticker)
+		if cached is None:return None
+		times,rows=cached
+		i=times.searchsorted(pd.Timestamp(when),side='right')-1
+		return rows[i] if i>=0 else None
+	def outside_exit_owners(self,owner):
+		return ('trend_long','trend_short') if owner=='trend' or owner.startswith('trend_') else (owner,)
+	def position_closed(self,owner,ticker,when):
+		super().position_closed(owner,ticker,when)
+		self.trend_band_visits.pop((owner,ticker),None)
+		if owner in LOWER_OWNERS:
+			state=self.lower_state(owner,ticker);state['first_price']=None;state['first_atr']=None
+		# An armed exit belongs to a strategy class, not an individual fill.
+		for member in self.outside_exit_owners(owner):
+			key=(ticker,'trend' if member.startswith('trend_') else member)
+			if not any(ticker in self.books[o].positions for o in self.outside_exit_owners(member)):
+				self.outside_exit_armed.pop(key,None)
 	def process_outside_range_exits(self,ticker,when):
+		# Detection arms a class-wide intent; only a later (or same-tick) fast-MA
+		# approach requests an exit. Normal exit rules continue independently.
+		# Arm every class before evaluating any member, independent of book order.
+		for owner,flags in OUTSIDE_RANGE_FLAGS.items():
+			position=self.books[owner].positions.get(ticker)
+			if self.active(owner) and position is not None and getattr(self.settings,flags[0]) and self.outside_range_condition(ticker,position.side,when):
+				self.outside_exit_armed[ticker,'trend' if owner.startswith('trend_') else owner]=True
 		for owner,flags in OUTSIDE_RANGE_FLAGS.items():
 			if not self.active(owner):continue
 			book=self.books[owner];key=(owner,ticker);position=book.positions.get(ticker)
 			pending=self.limit_orders.pending.get(key)
 			if pending and not pending['exit_order'] and self.outside_range_entry_reason(owner,ticker,pending['side'],when):
 				self.limit_orders.finish(key,when,'cancelled_position_outside_range_zone');pending=None
-			if position is None or not getattr(self.settings,flags[0]) or not self.outside_range_condition(ticker,position.side,when):continue
+			if position is None or not getattr(self.settings,flags[0]):continue
+			class_key=(ticker,'trend' if owner.startswith('trend_') else owner)
+			if not self.outside_exit_armed.get(class_key):continue
+			context=self.outside_exit_context(ticker,when)
+			if context is None:continue
+			try:
+				event=self.range_event(ticker,when)
+				price=float(self.bt._get_simulated_quote(book,event)['market'])
+			except (ValueError,KeyError,TypeError):continue
+			fast,atr=context.get('fast_moving_average'),context.get('atr')
+			if any(v is None or not math.isfinite(v) or v<=0 for v in (price,fast,atr)):continue
+			# Mirror the existing strict ATR proximity boundaries on both sides.
+			if not abs(price-fast)<self.settings.fast_ma_proximity_atr_multiple*atr:continue
 			self.blocked_exit_intents.pop(key,None)
 			closed=self.limit_orders.closed_exit_intents.get(key)
 			if pending and pending['exit_order'] and pending['event'].get('exit_reason') in FORCED_TREND_EXIT_REASONS:continue
@@ -150,7 +194,7 @@ class RangeTrendPortfolio(StrategyPortfolio):
 			reason='trend_position_outside_range_zone' if owner.startswith('trend_') else 'range_position_outside_range_zone'
 			if pending:self.limit_orders.finish(key,when,'superseded_by_'+reason)
 			self.limit_orders.closed_exit_intents.pop(key,None)
-			event=dict(self.range_event(ticker,when),exit_reason=reason)
+			event['exit_reason']=reason
 			if self.bt._close_position(book,event):
 				book.trade_events[-1]['exit_reason']=reason;self.sync(owner)
 	def process_heikin_ashi_exits(self,ticker,when):
@@ -167,7 +211,7 @@ class RangeTrendPortfolio(StrategyPortfolio):
 		self.process_range_opposing_trend_exits(ticker,when)
 		self.process_opposing_1h_trend_exits(ticker,when)
 		# Transition exits remain range-only. Trend exits use their own policy.
-		trend_positions={o:b.positions for o,b in self.books.items() if o.startswith('trend_')}
+		trend_positions={o:b.positions for o,b in self.books.items() if self.family(o) in {'trend','lower_timeframe_trend'}}
 		try:
 			for o in trend_positions:self.books[o].positions={}
 			super().process_zone_exits(ticker,when,record_zone)
@@ -175,7 +219,7 @@ class RangeTrendPortfolio(StrategyPortfolio):
 			for o,positions in trend_positions.items():self.books[o].positions=positions
 	def entry_precedence_available(self,owner,ticker):
 		if self.settings.entry_strategy_precedence in {'none',self.family(owner)}:return True
-		return not any(ticker in b.positions or (o,ticker) in self.limit_orders.pending and not self.limit_orders.pending[o,ticker]['exit_order'] for o,b in self.books.items() if self.active(o) and self.family(o)!=self.family(owner) and self.enabled[o]==self.enabled[owner])
+		return not any(ticker in b.positions or (o,ticker) in self.limit_orders.pending and not self.limit_orders.pending[o,ticker]['exit_order'] for o,b in self.books.items() if self.active(o) and self.family(o)==self.settings.entry_strategy_precedence and self.enabled[o]==self.enabled[owner])
 	def apply_trend_entry_guard(self,owner,ticker,event,row,reversal):
 		price=event.get('_execution_fill_price',event.get('price'))
 		result=self.trend_entry_guard.evaluate(owner,ticker,row,price,reversal,self.settings)
@@ -193,7 +237,7 @@ class RangeTrendPortfolio(StrategyPortfolio):
 		preferred=self.settings.entry_strategy_precedence;family=self.family(owner)
 		if preferred=='none':return True
 		others=[(o,b) for o,b in self.books.items() if self.active(o) and self.family(o)!=family and self.enabled[o]==self.enabled[owner]]
-		if family!=preferred:return not any(ticker in b.positions or (o,ticker) in self.limit_orders.pending and not self.limit_orders.pending[o,ticker]['exit_order'] for o,b in others)
+		if family!=preferred:return not any(ticker in b.positions or (o,ticker) in self.limit_orders.pending and not self.limit_orders.pending[o,ticker]['exit_order'] for o,b in others if self.family(o)==preferred)
 		for other,book in others:
 			pending=self.limit_orders.pending.get((other,ticker))
 			if pending and not pending['exit_order']:self.limit_orders.finish((other,ticker),event['received_dt'],'cancelled_by_preferred_entry')
@@ -213,6 +257,7 @@ class RangeTrendPortfolio(StrategyPortfolio):
 		if self.books[owner].last_exit_time_by_ticker.get(ticker)==event['received_dt']:return False
 		own=self.books[owner].positions.get(ticker)
 		if own and own.side!=side:return False
+		if owner in LOWER_OWNERS:return self.lower_entry_allowed(owner,ticker,side,event) and self.precedence_allowed(owner,ticker,event)
 		if self.outside_range_entry_reason(owner,ticker,side,event['received_dt']):return False
 		if self.trend_entry_opposing_1h_trend(owner,ticker,side,event['received_dt']):return False
 		if owner.startswith('trend_'):
@@ -237,9 +282,6 @@ class RangeTrendPortfolio(StrategyPortfolio):
 				if row is None or post_stretch_entry_side(event.get('_execution_fill_price',event.get('price',float('nan'))),row)!=side:return False
 		return self.precedence_allowed(owner,ticker,event)
 	def claim_entry(self,owner,ticker,side,event):pass # Independent books may fill on the same minute.
-	def position_closed(self,owner,ticker,when):
-		super().position_closed(owner,ticker,when)
-		self.trend_band_visits.pop((owner,ticker),None)
 	def trend_quantity(self,owner,ticker,price):
 		position=self.books[owner].positions.get(ticker)
 		count=position.entry_sequence_count if position else 0
@@ -292,14 +334,14 @@ class RangeTrendPortfolio(StrategyPortfolio):
 		book=self.books[owner]
 		for event in book.trade_events[self.cursors[owner]:]:
 			position_side=event.get('position_side') or ('long' if event.get('side') in {'long','sell'} else 'short')
-			event.update(strategy_type='trend' if owner.startswith('trend_') else owner,position_side=position_side,is_virtual=not self.enabled[owner],strategy_direction=self.direction(owner,position_side))
+			event.update(strategy_type='lower_timeframe_trend' if owner in LOWER_OWNERS else 'trend' if owner.startswith('trend_') else owner,position_side=position_side,is_virtual=not self.enabled[owner],strategy_direction=self.direction(owner,position_side))
 			if self.enabled[owner]:
 				self.aggregate.trade_events.append(event)
 				if event.get('event_type')=='close':self.realized_directions[event['strategy_direction']]+=float(event.get('realized_delta') or 0.)
 			else:self.virtual_trade_events.append(event)
 		self.cursors[owner]=len(book.trade_events)
 	def open_positions(self,virtual=False):
-		return [dict(row,strategy_type='trend' if row['strategy_type'].startswith('trend_') else row['strategy_type']) for row in super().open_positions(virtual)]
+		return [dict(row,strategy_type='lower_timeframe_trend' if row['strategy_type'] in LOWER_OWNERS else 'trend' if row['strategy_type'].startswith('trend_') else row['strategy_type']) for row in super().open_positions(virtual)]
 	def track_exposure(self,when):
 		snapshot=position_exposures(self.books,self.enabled,self.prices)
 		when=pd.Timestamp(when).to_pydatetime().astimezone(self.bt.tvw_helpers.eastern_tz)

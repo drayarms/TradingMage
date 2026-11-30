@@ -113,6 +113,9 @@ class RangeTrendLive:
 			book.realized_by_ticker[ticker]=data.get('realized',0.)
 			if data.get('last_exit'):book.last_exit_time_by_ticker[ticker]=pd.Timestamp(data['last_exit']).to_pydatetime()
 			if data.get('last_fill') and ticker in book.positions:p.last_heikin_ashi_entry[owner,ticker,book.positions[ticker].side]=(pd.Timestamp(data['last_fill']),book.positions[ticker])
+		for owner in saved.get('outside_exit_armed',[]):
+			if owner in ('range','post_stretch_range','trend') and any(ticker in p.books[o].positions for o in p.outside_exit_owners(owner)):
+				p.outside_exit_armed[ticker,owner]=True
 		for owner,state in saved.get('trend_entry_guard',{}).items():p.trend_entry_guard.states[owner,ticker]=state
 		for name,identity in saved.get('last_trend_reversal',{}).items():p.last_trend_reversal[name,ticker]=identity
 		for name,visit in saved.get('trend_band_visits',{}).items():
@@ -127,18 +130,20 @@ class RangeTrendLive:
 		from heikin_ashi_filter import load_hourly_runs
 		p.heikin_ashi_runs=load_hourly_runs(self.data_api,self.settings,[ticker],now-pd.Timedelta(days=7),now,{ticker:f})
 		p.set_hourly_trends(p.heikin_ashi_runs,self.options)
+		for owner,state in saved.get('lower_timeframe_states',{}).items():p.lower_states[owner,ticker]=state
 		when=now.to_pydatetime();p.process_heikin_ashi_exits(ticker,when);p.process_zone_exits(ticker,when)
-		p.process_exit_intents(when);p.process_range(ticker,when,False);p.process_trend(ticker,when,False)
-		for family in (('trend','range') if self.settings.entry_strategy_precedence=='trend' else ('range','trend')):
+		p.process_exit_intents(when);p.process_range(ticker,when,False);p.process_trend(ticker,when,False);p.process_lower_timeframe(ticker,when,False)
+		for family in p.entry_family_order():
 			if family=='trend':p.process_trend(ticker,when,True)
-			else:p.process_range(ticker,when,True)
+			elif family=='range':p.process_range(ticker,when,True)
+			else:p.process_lower_timeframe(ticker,when,True)
 		p.record(when)
 		books={}
 		for owner,book in p.books.items():
 			if owner=='cross':continue
 			position=book.positions.get(ticker);last=p.last_heikin_ashi_entry.get((owner,ticker,position.side)) if position else None
 			books[owner]=dict(position=asdict(position) if position else None,realized=book.realized_by_ticker.get(ticker,0.),last_exit=book.last_exit_time_by_ticker.get(ticker),last_fill=last[0] if last else None)
-		payload=dict(trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
+		payload=dict(outside_exit_armed=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed],lower_timeframe_states={owner:state for (owner,t),state in p.lower_states.items()},trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
 		check();self.r.set(key,json.dumps(payload,default=lambda v:v.isoformat() if hasattr(v,'isoformat') else str(v),allow_nan=False))
 		for event in p.aggregate.trade_events:self.r.xadd(prefix+'virtual_fills',{k:json.dumps(v,default=str) for k,v in event.items()})
 		return payload['net_target']

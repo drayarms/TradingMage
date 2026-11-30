@@ -3,6 +3,7 @@ bash ./run_local_endpoint.sh plot \
 	strategy_name=range_trend_4h \
 	strategy_mode=both \
 	trend_strategy_enabled=true \
+	lower_timeframe_based_trend_strategy_enabled=true \
 	block_potential_unprofitable_trend_entry=true \
 	exit_potential_unprofitable_trend_entry=true \
 	potential_unprofitable_trend_entry_atr_multiple=0.1 \
@@ -11,7 +12,7 @@ bash ./run_local_endpoint.sh plot \
 	trend_exit_bollinger_gap_contraction_divisor=2 \
 	trend_entry_opposing_universal_zone_cooldown_candles=2 \
 	range_strategy_enabled=true \
-	force_exit_range_position_outside_range_zone=false \
+	force_exit_range_position_outside_range_zone=true \
 	force_exit_range_stretch_position_outside_range_zone=false \
 	force_exit_trend_position_outside_range_zone=false \
 	block_range_entry_position_outside_range_zone=false \
@@ -41,7 +42,7 @@ bash ./run_local_endpoint.sh plot \
 	fast_moving_average_reversed=true \
 	fast_moving_average_reversal_timeframe=4h \
 	start=2026-05-30T04:00:00-04:00 \
-	end=2026-07-10T20:00:00-04:00 \
+	end=2026-11-27T20:00:00-04:00 \
 	position_size=6600 \
 	shade_ranging_area=true \
 	range_max_atr_to_bollinger_gap_ratio=0.5 \

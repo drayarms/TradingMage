@@ -119,7 +119,7 @@ Six independent switches default to true:
 - `block_trend_entry_position_outside_range_zone`
 
 Entry blockers cover initial entries, additions, and pending orders before
-precedence replacement and adverse-entry attempt counting. Forced exits bypass
+precedence replacement and adverse-entry attempt counting. Outside-zone detection arms a per-ticker, per-class exit (trend long and short share a class). The arm survives zone disappearance and live evaluation cycles until the class is flat. An exit is requested when the execution price is strictly within `fast_ma_proximity_atr_multiple * ATR` of the fast average, using the latest completed `outside_range_zone_timeframe` context. Both approach directions and same-evaluation triggers qualify. Forced exits bypass
 the gradient veto and preserve their pending execution intent; trading sessions,
 holidays, later-bar extended-hours limits, and volume constraints still apply.
 Shadow books use the same rules independently of enabled live strategies.
@@ -289,3 +289,55 @@ immediately after them.
 Chart styling: both Bollinger bands are gold (#D4AF37). Normal-range exit
 triangles use a 3-point stroke; range-stretch exits use a 1.8-point stroke.
 Entry styles and turquoise/pink trade colors remain as configured.
+
+
+### Independent lower-timeframe trend strategy
+
+`lower_timeframe_based_trend_strategy_enabled` defaults to true in the endpoint
+and settings. The test command explicitly sets it false. Existing disabled
+strategy shadow-book behavior is retained when virtual positions are enabled.
+
+This fourth strategy uses completed native 1h regular-OHLC indicators. Its
+Ichimoku A/B values are shifted by 26 native candles: compare current indicators
+to the historical cloud that is visually aligned with the current candle,
+not spans calculated now and drawn into the future.
+
+- Short chain: slow MA > max(aligned span A, aligned span B) > upper Bollinger.
+- Long chain: slow MA < min(aligned span A, aligned span B) < lower Bollinger.
+
+Enter on a visit where market price is within
+`bollinger_proximity_atr_multiple * 1h ATR` of the corresponding band (upper
+for shorts, lower for longs). No extra price-direction signal is required.
+Allow at most one actual fill per visit; price must leave the proximity area
+before another fill, including additions. Failed orders do not consume a visit.
+Revalidate extended-hours pending entries against current completed context,
+current market price, the same visit, and precedence before filling.
+
+Each side has its own first actual fill price and frozen ATR. The entry
+notional is `position_size * 0.5**k`, where
+`k = max(0, floor(favorable_distance_from_first_fill / (2 * first_fill_ATR)))`.
+The first fill uses the full position size. Favorable distance is above the
+first fill for longs and below it for shorts. Sizing follows current distance,
+so a retracement can return to a larger fraction. Reset the first-fill anchor
+when that side closes, while still respecting the once-per-visit rule.
+
+Exit the side's full position when its strict inequality chain fails, including
+equality. This strategy uses only these entry/exit rules and precedence; existing
+4h trend, range, HA-run and outside-range filters do not constrain it. Session,
+calendar, DAY-limit and volume rules still apply. A requested chain-break exit
+retains its execution intent even if the chain recovers before its limit fills.
+
+`entry_strategy_precedence` now accepts `range`, `trend`,
+`lower_timeframe_trend`, or `none`. The preferred family blocks new entries by
+other families while it has positions/pending entries; a qualifying preferred
+entry replaces other families' positions using independent executable exits.
+Range preference covers both normal and stretch ranges. Nonpreferred families
+may coexist when the preferred family is absent; `none` allows all coexistence.
+Actual and disabled shadow books remain separate cohorts for precedence.
+
+Long and short books, first-fill references, visit state, PnL, virtual events,
+and netted capital exposure are independent. Lower-timeframe trade markers
+are `+` for long and `x` for short, turquoise for entries and pink for exits.
+Live evaluation persists sizing/visit state alongside its virtual ledger and
+includes enabled books in the existing broker net target; enabling the strategy
+does not itself enable the live-order monitor.

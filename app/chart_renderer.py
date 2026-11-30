@@ -119,13 +119,13 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 			long=event['side']=='long';owner=event.get('strategy_type','cross')
 			marker=trade_marker(event)
 			color=ENTRY_COLOR;when=x(event['time']);price=float(event['price'])
-			ax.scatter(when,price,marker=marker,s=180 if owner=='range' else 90,color=color,edgecolors=None if owner=='range' else 'black',linewidths=2.6 if owner=='range' else .5,zorder=5)
+			ax.scatter(when,price,marker=marker,s=180 if owner=='range' else 90,color=color,edgecolors=None if owner=='range' else 'black',linewidths=2.6 if owner in {'range','lower_timeframe_trend'} else .5,zorder=5)
 			ax.annotate(f"${abs(price*float(event['num_shares'])):,.2f}",(when,price),xytext=(0,10),textcoords='offset points',ha='center',fontsize=7)
 		for event in exits or []:
 			price=event.get('price') or fallback_price(event['time'])
 			if price is None:continue
 			owner=event.get('strategy_type','cross');when=x(event['time'])
-			ax.scatter(when,price,marker=trade_marker(event),s=150 if owner=='range' else 70,facecolors=EXIT_COLOR,edgecolors=EXIT_COLOR,linewidths=3.0 if owner=='range' else 1.8 if owner=='post_stretch_range' else 1.2,zorder=5)
+			ax.scatter(when,price,marker=trade_marker(event),s=150 if owner=='range' else 70,facecolors=EXIT_COLOR,edgecolors=EXIT_COLOR,linewidths=3.0 if owner in {'range','lower_timeframe_trend'} else 1.8 if owner=='post_stretch_range' else 1.2,zorder=5)
 			ax.annotate('EXIT',(when,price),xytext=(0,9),textcoords='offset points',ha='center',fontsize=7)
 		for label,marker,color in legend_styles():handles.append(Line2D([0],[0],marker=marker,linestyle='None',color=color,markeredgewidth=3.0 if label.startswith('Range ') and label.endswith('exit') else 1.,label=label))
 	if lux_algo_symbols:

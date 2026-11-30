@@ -1,5 +1,6 @@
 """DAY limit fills for independent books, using later completed minute bars."""
 import math
+from lower_timeframe_trend import OWNERS as LOWER_OWNERS
 import pandas as pd
 from backtest_limit_orders import ExtendedLimitOrders
 
@@ -35,6 +36,8 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			owner,ticker=key;book=self.p.books[owner];calendar=book.market_data['execution_sessions'];position=book.positions.get(ticker)
 			if pd.Timestamp(when)>=order['expires']:self.finish(key,when,'expired');continue
 			if order['exit_order'] and position is not order['position']:self.finish(key,when,'cancelled_stale_position');continue
+			if not order['exit_order'] and owner in LOWER_OWNERS and not self.p.lower_pending_valid(owner,ticker,order['side'],when,order,bars):
+				self.finish(key,when,'cancelled_lower_timeframe_entry_no_longer_valid');continue
 			if not order['exit_order'] and self.p.outside_range_entry_reason(owner,ticker,order['side'],when):
 				self.finish(key,when,'cancelled_position_outside_range_zone');continue
 			if not order['exit_order'] and self.p.trend_entry_opposing_1h_trend(owner,ticker,order['side'],when):
@@ -58,7 +61,8 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 				qty=position.num_shares
 			else:
 				qty=order['qty']
-				if owner.startswith('trend_'):qty=self.p.trend_quantity(owner,ticker,order['limit'])
+				if owner in LOWER_OWNERS:qty=self.p.lower_quantity(owner,ticker,order['limit'])
+				elif owner.startswith('trend_'):qty=self.p.trend_quantity(owner,ticker,order['limit'])
 				else:qty=min(qty,max(0.,self.p.base*self.p.settings.max_exposure_multiple-self.p.range_exposure(ticker,order['limit'],order['side']))/order['limit'])
 				if qty<=0:self.finish(key,when,'cancelled_exposure_cap');continue
 			volume_key=(ticker,start.value,self.p.enabled[owner]);available=volume_left.setdefault(volume_key,self.volumes.get(ticker,{}).get(start.value,0.))
@@ -72,7 +76,7 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 					if self.pending.get(key) is order:self.finish(key,when,'cancelled_entry_no_longer_valid')
 					continue
 				filled=self.p.bt._open_or_add_position(book,event,order['side'],qty)
-				if filled and not owner.startswith('trend_'):
+				if filled and owner in {'range','post_stretch_range'}:
 					index,_=self.p.context(ticker,when);self.p.last_range_entry[ticker,order['side']]=index
 			if filled:
 				volume_left[volume_key]=available-qty-replacement_qty
