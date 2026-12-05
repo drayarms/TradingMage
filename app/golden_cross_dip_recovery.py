@@ -9,7 +9,7 @@ HEIKIN_ASHI_FILTER_FLAGS={owner:dict(
 	exit=f'exit_{label}_on_opposing_heikin_ashi_run',
 	entry=f'do_not_enter_{label}_on_opposing_heikin_ashi_run',
 	since_entry=f'do_not_enter_{label}_after_only_opposing_heikin_ashi_since_last_entry')
-	for owner,label in (('cross','cross'),('range','range'),('post_stretch_range','range_stretch'))}
+	for owner,label in (('cross','cross'),('range','range'),('range_zone_2','range_zone_2'))}
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ class StrategySettings:
 	shade_ranging_area: bool = True
 	extreme_price_stretch_atr_multiple: float = 2.0
 	exit_range_near_fast_ma_after_heikin_ashi_streak: bool = True
-	exit_range_stretch_near_fast_ma_after_heikin_ashi_streak: bool = True
+	exit_range_zone_2_near_fast_ma_after_heikin_ashi_streak: bool = False
 	fast_ma_proximity_atr_multiple: float = 0.1
 	bollinger_proximity_atr_multiple: float = 0.2
 	heikin_ashi_filter_candles: int = 2
@@ -72,9 +72,9 @@ class StrategySettings:
 	exit_range_on_opposing_heikin_ashi_run: bool = True
 	do_not_enter_range_on_opposing_heikin_ashi_run: bool = True
 	do_not_enter_range_after_only_opposing_heikin_ashi_since_last_entry: bool = True
-	exit_range_stretch_on_opposing_heikin_ashi_run: bool = True
-	do_not_enter_range_stretch_on_opposing_heikin_ashi_run: bool = True
-	do_not_enter_range_stretch_after_only_opposing_heikin_ashi_since_last_entry: bool = True
+	exit_range_zone_2_on_opposing_heikin_ashi_run: bool = False
+	do_not_enter_range_zone_2_on_opposing_heikin_ashi_run: bool = False
+	do_not_enter_range_zone_2_after_only_opposing_heikin_ashi_since_last_entry: bool = False
 	entry_trigger: str = 'buy_sell_signal'
 	range_transition_zones_enabled: bool = True
 	range_transition_band_speed_multiple: float = 2.0
@@ -87,9 +87,12 @@ class StrategySettings:
 	fast_moving_average_reversed: bool = True
 	fast_moving_average_reversal_timeframe: str = '4h'
 
+	range_zone_2_strategy_enabled: bool = True
+
 	def __post_init__(self):
+		if type(self.range_zone_2_strategy_enabled) is not bool:raise ValueError("range_zone_2_strategy_enabled must be boolean")
 		if not isinstance(self.exit_range_near_fast_ma_after_heikin_ashi_streak,bool):raise ValueError("exit_range_near_fast_ma_after_heikin_ashi_streak must be boolean")
-		if not isinstance(self.exit_range_stretch_near_fast_ma_after_heikin_ashi_streak,bool):raise ValueError("exit_range_stretch_near_fast_ma_after_heikin_ashi_streak must be boolean")
+		if not isinstance(self.exit_range_zone_2_near_fast_ma_after_heikin_ashi_streak,bool):raise ValueError("exit_range_zone_2_near_fast_ma_after_heikin_ashi_streak must be boolean")
 		if not math.isfinite(self.fast_ma_proximity_atr_multiple) or self.fast_ma_proximity_atr_multiple<0:raise ValueError("fast_ma_proximity_atr_multiple must be finite and nonnegative")
 		if not math.isfinite(self.bollinger_proximity_atr_multiple) or self.bollinger_proximity_atr_multiple<0:raise ValueError("bollinger_proximity_atr_multiple must be finite and nonnegative")
 
@@ -218,7 +221,7 @@ def build_indicator_frame(bars, settings, bar_duration=None):
 	frame['bollinger_lower'] = band_mid - settings.bollinger_std_dev * band_std
 	frame['completed_at'] = frame.index+(bar_duration if bar_duration is not None else pd.Timedelta(hours=4))
 	from cross_entry_policy import attach_cross_entry_context
-	return attach_cross_entry_context(annotate_market_conditions(attach_entry_cross_references(frame), settings.extreme_price_stretch_atr_multiple, settings.range_bollinger_gap_similarity_ratio, settings.extreme_price_stretch_min_bollinger_gap_atr_multiple, settings.range_max_atr_to_bollinger_gap_ratio, bollinger_proximity_atr_multiple=settings.bollinger_proximity_atr_multiple))
+	return attach_cross_entry_context(annotate_market_conditions(attach_entry_cross_references(frame), settings.extreme_price_stretch_atr_multiple, settings.range_bollinger_gap_similarity_ratio, settings.extreme_price_stretch_min_bollinger_gap_atr_multiple, settings.range_max_atr_to_bollinger_gap_ratio, bollinger_proximity_atr_multiple=settings.bollinger_proximity_atr_multiple,native_settings=settings,timeframe="1h" if bar_duration==pd.Timedelta(hours=1) else "4h" if bar_duration is None or bar_duration==pd.Timedelta(hours=4) else "other"))
 
 
 def attach_entry_cross_references(frame):

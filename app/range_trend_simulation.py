@@ -6,13 +6,14 @@ from backtest_progress import BacktestProgress
 from backtest_sessions import BacktestSessions
 from golden_cross_history import GoldenCrossHistory
 from cross_strategy_indicators import fast_moving_average_reversed,REVERSAL_TIMEFRAMES
-from range_strategy import attach_turning_point_gap_reference,attach_post_stretch_context,GAP_REFERENCE
+from range_strategy import attach_turning_point_gap_reference,GAP_REFERENCE
 from market_filters import MARKET_FIELDS
 from range_trend_settings import STRATEGY_NAME
 from range_trend_portfolio import RangeTrendPortfolio
 from trend_strategy import prepare_strategy_frame
 
 def run_simulation(bt, api, start, end, tickers, position_size, settings,plot_options=None,prepare_plot_data=True):
+	settings.range_zone_options=plot_options
 	from backtester import SimState
 	progress=BacktestProgress()
 	progress.stage("Loading signals and market data...")
@@ -42,7 +43,7 @@ def run_simulation(bt, api, start, end, tickers, position_size, settings,plot_op
 	# Zone reporting also needs confirmed points when both trading books are disabled.
 	points={ticker:fast_moving_average_reversed(frame,'4h') for ticker,frame in frames.items()}
 	from cross_entry_policy import attach_cross_turning_context, attach_cross_entry_context, ENTRY_CONTEXT_FIELDS
-	frames={ticker:attach_cross_turning_context(attach_turning_point_gap_reference(attach_post_stretch_context(frame if all(k in frame for k in ENTRY_CONTEXT_FIELDS) else attach_cross_entry_context(frame)),points.get(ticker,[])),points.get(ticker,[])) for ticker,frame in frames.items()}
+	frames={ticker:attach_cross_turning_context(attach_turning_point_gap_reference((frame if all(k in frame for k in ENTRY_CONTEXT_FIELDS) else attach_cross_entry_context(frame)),points.get(ticker,[])),points.get(ticker,[])) for ticker,frame in frames.items()}
 	state=SimState()
 	state.market_data={f'{c}_1m':bt.trade_records_instance.dataframe_column_to_dict(prices,c) for c in ('open','high','low','close','volume')}
 	state.market_data.update(anchor_atr={},anchor_ohlc={},market_close_liquidation_times=[],execution_sessions=calendar)

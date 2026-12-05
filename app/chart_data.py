@@ -7,6 +7,8 @@ SELECTORS=('plotted_range_zone','plotted_stretch_zones','plotted_fast_ma','plott
 
 @dataclass(frozen=True)
 class PlotOptions:
+	universal_zone_min_batch_atr_multiple:float=1.1
+	chart_labels_enabled:bool=False
 	plotted_range_zone:str='4h'
 	plotted_stretch_zones:str='4h'
 	plotted_fast_ma:str='4h'
@@ -20,6 +22,7 @@ class PlotOptions:
 	shade_universal_peak_trough_zones:bool=True
 	universal_zone_gradient_candles:int=2
 	universal_zone_min_fast_ma_change_atr_multiple:float=2.
+	universal_zone_min_bollinger_gap_expansion_multiple:float=1.5
 	shade_trend_zones:bool=True
 	trend_cloud_fast_ma_band_gap_fraction:float=.4
 	trend_cloud_condition_enabled:bool=True
@@ -27,6 +30,8 @@ class PlotOptions:
 	trend_heikin_ashi_streak_min_candles:int=2
 	trend_heikin_ashi_streak_max_ma_gap_atr_multiple:float=1.2
 	def __post_init__(self):
+		if isinstance(self.universal_zone_min_batch_atr_multiple,bool) or not math.isfinite(self.universal_zone_min_batch_atr_multiple) or self.universal_zone_min_batch_atr_multiple<=0:raise ValueError('universal_zone_min_batch_atr_multiple must be positive and finite')
+		if type(self.chart_labels_enabled) is not bool:raise ValueError('chart_labels_enabled must be boolean')
 		if isinstance(self.universal_zone_min_fast_ma_change_atr_multiple,bool) or not math.isfinite(self.universal_zone_min_fast_ma_change_atr_multiple) or self.universal_zone_min_fast_ma_change_atr_multiple<0:raise ValueError("universal_zone_min_fast_ma_change_atr_multiple must be nonnegative and finite")
 		if type(self.universal_zone_gradient_candles) is not int or self.universal_zone_gradient_candles<1:raise ValueError("universal_zone_gradient_candles must be a positive integer")
 		if not isinstance(self.shade_universal_peak_trough_zones,bool):raise ValueError("shade_universal_peak_trough_zones must be boolean")
@@ -126,10 +131,10 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 				frame=annotate_trend_zones(frame,points,trend_cloud_condition_enabled=options.trend_cloud_condition_enabled,trend_heikin_ashi_streak_condition_enabled=options.trend_heikin_ashi_streak_condition_enabled,trend_heikin_ashi_streak_min_candles=options.trend_heikin_ashi_streak_min_candles,trend_heikin_ashi_streak_max_ma_gap_atr_multiple=options.trend_heikin_ashi_streak_max_ma_gap_atr_multiple,trend_cloud_fast_ma_band_gap_fraction=options.trend_cloud_fast_ma_band_gap_fraction)
 			if tf==options.plotted_trend_and_universal_zones and options.shade_universal_peak_trough_zones:
 				from universal_plot_zones import annotate_universal_zones
-				frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple)
+				frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple,universal_zone_min_bollinger_gap_expansion_multiple=options.universal_zone_min_bollinger_gap_expansion_multiple,universal_zone_min_batch_atr_multiple=options.universal_zone_min_batch_atr_multiple)
 			if tf==options.plotted_outside_range_zone:
 				from range_outside_zone import annotate_outside_range_zones
-				frame=annotate_outside_range_zones(frame,getattr(settings,'exit_range_position_outside_range_zone_candles',2),getattr(settings,'outside_range_zone_gradient_candles',1))
+				frame=annotate_outside_range_zones(frame,getattr(settings,'exit_range_position_outside_range_zone_candles',2),getattr(settings,'outside_range_zone_gradient_candles',1),getattr(settings,'outside_range_zone_opposite_gradient_magnitude_ratio',.6))
 			visible=frame.loc[(frame.index>=start)&(frame.completed_at<=end)]
 			transformed=heikin_ashi(frame) if options.candlestick_type=='heikin_ashi' and tf==options.plotted_candlesticks else frame
 			candles=transformed.loc[visible.index]
@@ -138,7 +143,7 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 			# Seed overlays with the last completed value at the left edge.
 			prior=frame.loc[frame.completed_at<=start].tail(1)
 			indicator_frame=pd.concat([prior,frame.loc[(frame.completed_at>start)&(frame.completed_at<=end)]])
-			names=('close','fast_moving_average','slow_moving_average','bollinger_upper','bollinger_lower','dema5','atr','high','low','ranging_market','extreme_bullish_price_stretch','extreme_bearish_price_stretch')
+			names=('close','fast_moving_average','slow_moving_average','bollinger_upper','bollinger_lower','dema5','atr','high','low','ranging_market','ranging_market_type2','extreme_bullish_price_stretch','extreme_bearish_price_stretch')
 			if tf==options.plotted_trend_and_universal_zones and options.shade_trend_zones:
 				from trend_plot_zones import TREND_FIELDS
 				names=names+TREND_FIELDS
@@ -164,6 +169,6 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 		axis_key=('axis',start.isoformat(),axis_end.isoformat())
 		if axis_key not in cache:
 			calendar=BacktestSessions.load(api,start,axis_end)
-			cache[axis_key]=[dict(start=b[0].isoformat(),end=b[3].isoformat()) for _,b in sorted(calendar.days.items())]
+			cache[axis_key]=[dict(start=b[0].isoformat(),regular_open=b[1].isoformat(),regular_close=b[2].isoformat(),end=b[3].isoformat()) for _,b in sorted(calendar.days.items())]
 		result[ticker]=dict(options=options.to_dict(),layers=layers,start=start.isoformat(),end=end.isoformat(),sessions=cache[axis_key])
 	return result

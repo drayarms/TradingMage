@@ -1,542 +1,754 @@
 {
   "overall": {
-    "max_open_market_value": 156380.666410293,
-    "time": "2026-06-29T04:01:00-04:00",
+    "max_open_market_value": 132626.93292588866,
+    "time": "2026-06-16T09:51:00-04:00",
     "by_ticker_at_peak": {
-      "AMZN": 23379.416417896715,
-      "AMD": 7469.2609988127415,
-      "GS": 5594.517796651923,
-      "XOM": 11411.558080512717,
-      "NFLX": 12334.652556520805,
-      "META": 17725.186421273236,
-      "NVDA": 12250.646222093534,
-      "TSLA": 17617.239285778232,
-      "MSFT": 6685.721171870816,
-      "GOOGL": 11370.93168395421,
-      "AAPL": 6678.1162253421,
-      "DIS": 6622.71714922049,
-      "AMAT": 17240.70240036547
+      "MS": 6392.621271483537,
+      "AAPL": 12810.237962459167,
+      "INTC": 9435.277244952698,
+      "AMZN": 972.1875497972961,
+      "DIS": 19751.3034923758,
+      "AMAT": 30054.58018793622,
+      "NFLX": 13118.31447741501,
+      "NVDA": 6785.945072697899,
+      "TSLA": 6870.399939172749,
+      "CVX": 6310.32111925383,
+      "META": 7034.411219899444,
+      "XOM": 6343.952942776511,
+      "JPM": 6747.380445668503
     },
-    "virtual_ledger_market_value_at_peak": 156380.666410293,
+    "virtual_ledger_market_value_at_peak": 144318.93514062517,
     "signed_shares_by_ticker_at_peak": {
-      "AMZN": 99.62253459134445,
-      "AMD": 14.122255622637061,
-      "GS": 5.479449360090032,
-      "XOM": 83.16249876485,
-      "NFLX": 166.0114745157578,
-      "META": 31.879831692937476,
-      "NVDA": 62.827048679899136,
-      "TSLA": 46.06055031839111,
-      "MSFT": 17.67446842697231,
-      "GOOGL": 33.39284530704279,
-      "AAPL": 23.458325928558732,
-      "DIS": 66.81514476614699,
-      "AMAT": -26.647556222453932
+      "MS": 28.99147968926774,
+      "AAPL": 43.23401269814096,
+      "INTC": -73.88048895899067,
+      "AMZN": 3.9331157447904204,
+      "DIS": -194.78603049680274,
+      "AMAT": -50.77902273799351,
+      "NFLX": 162.82895149773486,
+      "NVDA": 32.31017770597738,
+      "TSLA": 16.727493917274938,
+      "CVX": 35.176548967355096,
+      "META": 11.643291876157715,
+      "XOM": 44.881166910339665,
+      "JPM": -20.65598397596395
     }
   },
   "by_ticker": {
     "AAPL": {
-      "max_open_market_value": 18216.79820656306,
-      "time": "2026-06-08T13:35:00-04:00"
+      "max_open_market_value": 21229.258777696345,
+      "time": "2026-07-17T04:08:00-04:00"
     },
     "ADBE": {
-      "max_open_market_value": 18092.966002298184,
-      "time": "2026-07-08T04:02:00-04:00"
+      "max_open_market_value": 15183.874766594476,
+      "time": "2026-06-09T04:02:00-04:00"
     },
     "AMAT": {
-      "max_open_market_value": 27683.885974963865,
-      "time": "2026-06-11T19:59:00-04:00"
+      "max_open_market_value": 30468.429223250863,
+      "time": "2026-06-16T10:43:00-04:00"
     },
     "AMD": {
-      "max_open_market_value": 12281.494436982228,
-      "time": "2026-06-22T09:51:00-04:00"
+      "max_open_market_value": 10413.684382805106,
+      "time": "2026-08-28T11:01:00-04:00"
     },
     "AMZN": {
-      "max_open_market_value": 23379.416417896715,
-      "time": "2026-06-29T04:01:00-04:00"
+      "max_open_market_value": 11974.83050798547,
+      "time": "2026-07-10T06:10:00-04:00"
     },
     "CRM": {
-      "max_open_market_value": 11619.568642543964,
-      "time": "2026-07-07T13:03:00-04:00"
+      "max_open_market_value": 13845.57713884464,
+      "time": "2026-08-03T16:46:00-04:00"
     },
     "CVX": {
-      "max_open_market_value": 13313.042636649165,
-      "time": "2026-06-08T06:24:00-04:00"
+      "max_open_market_value": 20150.654744736083,
+      "time": "2026-06-23T09:30:00-04:00"
     },
     "DIS": {
-      "max_open_market_value": 10178.41198463805,
-      "time": "2026-06-18T13:45:00-04:00"
+      "max_open_market_value": 19907.41973784507,
+      "time": "2026-07-15T09:49:00-04:00"
     },
     "GOOGL": {
-      "max_open_market_value": 11564.443222508524,
-      "time": "2026-06-26T12:07:00-04:00"
+      "max_open_market_value": 19758.4381706581,
+      "time": "2026-06-11T08:15:00-04:00"
     },
     "GS": {
-      "max_open_market_value": 27661.401098981318,
-      "time": "2026-07-02T10:17:00-04:00"
+      "max_open_market_value": 7286.681093088721,
+      "time": "2026-07-15T15:46:00-04:00"
     },
     "INTC": {
-      "max_open_market_value": 7381.527713900564,
-      "time": "2026-06-22T09:37:00-04:00"
+      "max_open_market_value": 13990.219480274238,
+      "time": "2026-06-23T10:24:00-04:00"
     },
     "JPM": {
-      "max_open_market_value": 23394.847347346225,
-      "time": "2026-07-07T09:14:00-04:00"
+      "max_open_market_value": 13275.435886730613,
+      "time": "2026-07-02T09:30:00-04:00"
     },
     "META": {
-      "max_open_market_value": 17911.68343667692,
-      "time": "2026-06-29T08:00:00-04:00"
+      "max_open_market_value": 13796.296520560416,
+      "time": "2026-07-16T05:33:00-04:00"
     },
     "MS": {
-      "max_open_market_value": 18568.559558441662,
-      "time": "2026-06-30T09:57:00-04:00"
+      "max_open_market_value": 13424.692941832049,
+      "time": "2026-07-02T16:07:00-04:00"
     },
     "MSFT": {
-      "max_open_market_value": 9570.34325579597,
-      "time": "2026-06-05T07:39:00-04:00"
+      "max_open_market_value": 20419.295329396522,
+      "time": "2026-08-11T09:01:00-04:00"
     },
     "NFLX": {
-      "max_open_market_value": 13249.087367056627,
-      "time": "2026-06-01T14:52:00-04:00"
+      "max_open_market_value": 13774.261544852949,
+      "time": "2026-07-27T12:05:00-04:00"
     },
     "NVDA": {
-      "max_open_market_value": 23424.811343379017,
-      "time": "2026-06-30T09:36:00-04:00"
+      "max_open_market_value": 15124.559201280445,
+      "time": "2026-08-06T09:50:00-04:00"
     },
     "SNOW": {
-      "max_open_market_value": 9913.678862257426,
-      "time": "2026-07-09T04:04:00-04:00"
+      "max_open_market_value": 20788.75210245524,
+      "time": "2026-07-07T11:28:00-04:00"
     },
     "TSLA": {
-      "max_open_market_value": 20627.66681058785,
-      "time": "2026-06-12T07:58:00-04:00"
+      "max_open_market_value": 13748.159984052756,
+      "time": "2026-06-22T10:08:00-04:00"
     },
     "XOM": {
-      "max_open_market_value": 21727.534994145182,
-      "time": "2026-06-17T12:49:00-04:00"
+      "max_open_market_value": 20056.168784898968,
+      "time": "2026-08-21T09:33:00-04:00"
     }
   },
   "capital_basis": "net_positions",
   "net_positions": {
     "overall": {
-      "max_open_market_value": 156380.666410293,
-      "time": "2026-06-29T04:01:00-04:00",
+      "max_open_market_value": 132626.93292588866,
+      "time": "2026-06-16T09:51:00-04:00",
       "by_ticker_at_peak": {
-        "AMZN": 23379.416417896715,
-        "AMD": 7469.2609988127415,
-        "GS": 5594.517796651923,
-        "XOM": 11411.558080512717,
-        "NFLX": 12334.652556520805,
-        "META": 17725.186421273236,
-        "NVDA": 12250.646222093534,
-        "TSLA": 17617.239285778232,
-        "MSFT": 6685.721171870816,
-        "GOOGL": 11370.93168395421,
-        "AAPL": 6678.1162253421,
-        "DIS": 6622.71714922049,
-        "AMAT": 17240.70240036547
+        "MS": 6392.621271483537,
+        "AAPL": 12810.237962459167,
+        "INTC": 9435.277244952698,
+        "AMZN": 972.1875497972961,
+        "DIS": 19751.3034923758,
+        "AMAT": 30054.58018793622,
+        "NFLX": 13118.31447741501,
+        "NVDA": 6785.945072697899,
+        "TSLA": 6870.399939172749,
+        "CVX": 6310.32111925383,
+        "META": 7034.411219899444,
+        "XOM": 6343.952942776511,
+        "JPM": 6747.380445668503
       },
-      "virtual_ledger_market_value_at_peak": 156380.666410293,
+      "virtual_ledger_market_value_at_peak": 144318.93514062517,
       "signed_shares_by_ticker_at_peak": {
-        "AMZN": 99.62253459134445,
-        "AMD": 14.122255622637061,
-        "GS": 5.479449360090032,
-        "XOM": 83.16249876485,
-        "NFLX": 166.0114745157578,
-        "META": 31.879831692937476,
-        "NVDA": 62.827048679899136,
-        "TSLA": 46.06055031839111,
-        "MSFT": 17.67446842697231,
-        "GOOGL": 33.39284530704279,
-        "AAPL": 23.458325928558732,
-        "DIS": 66.81514476614699,
-        "AMAT": -26.647556222453932
+        "MS": 28.99147968926774,
+        "AAPL": 43.23401269814096,
+        "INTC": -73.88048895899067,
+        "AMZN": 3.9331157447904204,
+        "DIS": -194.78603049680274,
+        "AMAT": -50.77902273799351,
+        "NFLX": 162.82895149773486,
+        "NVDA": 32.31017770597738,
+        "TSLA": 16.727493917274938,
+        "CVX": 35.176548967355096,
+        "META": 11.643291876157715,
+        "XOM": 44.881166910339665,
+        "JPM": -20.65598397596395
       }
     },
     "by_ticker": {
       "AAPL": {
-        "max_open_market_value": 18216.79820656306,
-        "time": "2026-06-08T13:35:00-04:00"
+        "max_open_market_value": 21229.258777696345,
+        "time": "2026-07-17T04:08:00-04:00"
       },
       "ADBE": {
-        "max_open_market_value": 18092.966002298184,
-        "time": "2026-07-08T04:02:00-04:00"
+        "max_open_market_value": 15183.874766594476,
+        "time": "2026-06-09T04:02:00-04:00"
       },
       "AMAT": {
-        "max_open_market_value": 27683.885974963865,
-        "time": "2026-06-11T19:59:00-04:00"
+        "max_open_market_value": 30468.429223250863,
+        "time": "2026-06-16T10:43:00-04:00"
       },
       "AMD": {
-        "max_open_market_value": 12281.494436982228,
-        "time": "2026-06-22T09:51:00-04:00"
+        "max_open_market_value": 10413.684382805106,
+        "time": "2026-08-28T11:01:00-04:00"
       },
       "AMZN": {
-        "max_open_market_value": 23379.416417896715,
-        "time": "2026-06-29T04:01:00-04:00"
+        "max_open_market_value": 11974.83050798547,
+        "time": "2026-07-10T06:10:00-04:00"
       },
       "CRM": {
-        "max_open_market_value": 11619.568642543964,
-        "time": "2026-07-07T13:03:00-04:00"
+        "max_open_market_value": 13845.57713884464,
+        "time": "2026-08-03T16:46:00-04:00"
       },
       "CVX": {
-        "max_open_market_value": 13313.042636649165,
-        "time": "2026-06-08T06:24:00-04:00"
+        "max_open_market_value": 20150.654744736083,
+        "time": "2026-06-23T09:30:00-04:00"
       },
       "DIS": {
-        "max_open_market_value": 10178.41198463805,
-        "time": "2026-06-18T13:45:00-04:00"
+        "max_open_market_value": 19907.41973784507,
+        "time": "2026-07-15T09:49:00-04:00"
       },
       "GOOGL": {
-        "max_open_market_value": 11564.443222508524,
-        "time": "2026-06-26T12:07:00-04:00"
+        "max_open_market_value": 19758.4381706581,
+        "time": "2026-06-11T08:15:00-04:00"
       },
       "GS": {
-        "max_open_market_value": 27661.401098981318,
-        "time": "2026-07-02T10:17:00-04:00"
+        "max_open_market_value": 7286.681093088721,
+        "time": "2026-07-15T15:46:00-04:00"
       },
       "INTC": {
-        "max_open_market_value": 7381.527713900564,
-        "time": "2026-06-22T09:37:00-04:00"
+        "max_open_market_value": 13990.219480274238,
+        "time": "2026-06-23T10:24:00-04:00"
       },
       "JPM": {
-        "max_open_market_value": 23394.847347346225,
-        "time": "2026-07-07T09:14:00-04:00"
+        "max_open_market_value": 13275.435886730613,
+        "time": "2026-07-02T09:30:00-04:00"
       },
       "META": {
-        "max_open_market_value": 17911.68343667692,
-        "time": "2026-06-29T08:00:00-04:00"
+        "max_open_market_value": 13796.296520560416,
+        "time": "2026-07-16T05:33:00-04:00"
       },
       "MS": {
-        "max_open_market_value": 18568.559558441662,
-        "time": "2026-06-30T09:57:00-04:00"
+        "max_open_market_value": 13424.692941832049,
+        "time": "2026-07-02T16:07:00-04:00"
       },
       "MSFT": {
-        "max_open_market_value": 9570.34325579597,
-        "time": "2026-06-05T07:39:00-04:00"
+        "max_open_market_value": 20419.295329396522,
+        "time": "2026-08-11T09:01:00-04:00"
       },
       "NFLX": {
-        "max_open_market_value": 13249.087367056627,
-        "time": "2026-06-01T14:52:00-04:00"
+        "max_open_market_value": 13774.261544852949,
+        "time": "2026-07-27T12:05:00-04:00"
       },
       "NVDA": {
-        "max_open_market_value": 23424.811343379017,
-        "time": "2026-06-30T09:36:00-04:00"
+        "max_open_market_value": 15124.559201280445,
+        "time": "2026-08-06T09:50:00-04:00"
       },
       "SNOW": {
-        "max_open_market_value": 9913.678862257426,
-        "time": "2026-07-09T04:04:00-04:00"
+        "max_open_market_value": 20788.75210245524,
+        "time": "2026-07-07T11:28:00-04:00"
       },
       "TSLA": {
-        "max_open_market_value": 20627.66681058785,
-        "time": "2026-06-12T07:58:00-04:00"
+        "max_open_market_value": 13748.159984052756,
+        "time": "2026-06-22T10:08:00-04:00"
       },
       "XOM": {
-        "max_open_market_value": 21727.534994145182,
-        "time": "2026-06-17T12:49:00-04:00"
+        "max_open_market_value": 20056.168784898968,
+        "time": "2026-08-21T09:33:00-04:00"
       }
     }
   },
   "virtual_ledger": {
     "overall": {
-      "max_open_market_value": 164981.91715929072,
-      "time": "2026-06-05T09:38:00-04:00",
+      "max_open_market_value": 144318.93514062517,
+      "time": "2026-06-16T09:51:00-04:00",
       "by_ticker_at_peak": {
-        "TSLA": 15573.871936114709,
-        "AMD": 3658.241588756773,
-        "NVDA": 11345.017049725771,
-        "AMAT": 14459.092572196732,
-        "CVX": 13154.015024853947,
-        "XOM": 16024.886660495056,
-        "NFLX": 9606.70191085208,
-        "INTC": 6100.3327787021635,
-        "META": 6747.012057434243,
-        "AMZN": 6670.343321491023,
-        "GOOGL": 6737.198652437219,
-        "DIS": 6577.003484320557,
-        "MSFT": 9499.192826348448,
-        "ADBE": 9745.06701798662,
-        "CRM": 9627.8700809665,
-        "SNOW": 9460.681188618804,
-        "AAPL": 9995.389007990083
+        "MS": 6392.621271483537,
+        "AAPL": 12810.237962459167,
+        "INTC": 9435.277244952696,
+        "AMZN": 12664.189764533796,
+        "DIS": 19751.303492375802,
+        "AMAT": 30054.58018793622,
+        "NFLX": 13118.31447741501,
+        "NVDA": 6785.945072697899,
+        "TSLA": 6870.399939172749,
+        "CVX": 6310.32111925383,
+        "META": 7034.411219899444,
+        "XOM": 6343.952942776511,
+        "JPM": 6747.380445668503
       },
-      "net_market_value_at_peak": 143719.9074595654
+      "net_market_value_at_peak": 132626.93292588866
     },
     "by_ticker": {
       "AAPL": {
-        "max_open_market_value": 18216.798206563064,
-        "time": "2026-06-08T13:35:00-04:00"
+        "max_open_market_value": 21229.258777696345,
+        "time": "2026-07-17T04:08:00-04:00"
       },
       "ADBE": {
-        "max_open_market_value": 18092.966002298184,
-        "time": "2026-07-08T04:02:00-04:00"
+        "max_open_market_value": 15183.874766594476,
+        "time": "2026-06-09T04:02:00-04:00"
       },
       "AMAT": {
-        "max_open_market_value": 27683.88597496387,
-        "time": "2026-06-11T19:59:00-04:00"
+        "max_open_market_value": 30468.429223250863,
+        "time": "2026-06-16T10:43:00-04:00"
       },
       "AMD": {
-        "max_open_market_value": 14077.827671158975,
-        "time": "2026-06-26T10:21:00-04:00"
+        "max_open_market_value": 17565.35458708278,
+        "time": "2026-08-27T04:49:00-04:00"
       },
       "AMZN": {
-        "max_open_market_value": 23379.416417896715,
-        "time": "2026-06-29T04:01:00-04:00"
+        "max_open_market_value": 12781.51719620619,
+        "time": "2026-06-16T11:15:00-04:00"
       },
       "CRM": {
-        "max_open_market_value": 12534.81253758684,
-        "time": "2026-07-07T07:24:00-04:00"
+        "max_open_market_value": 14456.95402570194,
+        "time": "2026-08-28T11:18:00-04:00"
       },
       "CVX": {
-        "max_open_market_value": 13313.042636649163,
-        "time": "2026-06-08T06:24:00-04:00"
+        "max_open_market_value": 20150.654744736083,
+        "time": "2026-06-23T09:30:00-04:00"
       },
       "DIS": {
-        "max_open_market_value": 10178.41198463805,
-        "time": "2026-06-18T13:45:00-04:00"
+        "max_open_market_value": 19907.41973784507,
+        "time": "2026-07-15T09:49:00-04:00"
       },
       "GOOGL": {
-        "max_open_market_value": 11564.443222508524,
-        "time": "2026-06-26T12:07:00-04:00"
+        "max_open_market_value": 19758.4381706581,
+        "time": "2026-06-11T08:15:00-04:00"
       },
       "GS": {
-        "max_open_market_value": 27661.401098981314,
-        "time": "2026-07-02T10:17:00-04:00"
+        "max_open_market_value": 13459.989856559896,
+        "time": "2026-08-25T15:50:00-04:00"
       },
       "INTC": {
-        "max_open_market_value": 8906.479946305371,
-        "time": "2026-07-02T04:10:00-04:00"
+        "max_open_market_value": 13990.219480274238,
+        "time": "2026-06-23T10:24:00-04:00"
       },
       "JPM": {
-        "max_open_market_value": 23394.84734734623,
-        "time": "2026-07-07T09:14:00-04:00"
+        "max_open_market_value": 13275.435886730613,
+        "time": "2026-07-02T09:30:00-04:00"
       },
       "META": {
-        "max_open_market_value": 17911.68343667692,
-        "time": "2026-06-29T08:00:00-04:00"
+        "max_open_market_value": 13796.296520560416,
+        "time": "2026-07-16T05:33:00-04:00"
       },
       "MS": {
-        "max_open_market_value": 19285.833642301157,
-        "time": "2026-06-12T07:51:00-04:00"
+        "max_open_market_value": 13424.692941832049,
+        "time": "2026-07-02T16:07:00-04:00"
       },
       "MSFT": {
-        "max_open_market_value": 12423.032448489048,
-        "time": "2026-07-07T09:34:00-04:00"
+        "max_open_market_value": 20419.295329396522,
+        "time": "2026-08-11T09:01:00-04:00"
       },
       "NFLX": {
-        "max_open_market_value": 13249.087367056627,
-        "time": "2026-06-01T14:52:00-04:00"
+        "max_open_market_value": 13774.261544852949,
+        "time": "2026-07-27T12:05:00-04:00"
       },
       "NVDA": {
-        "max_open_market_value": 23424.811343379013,
-        "time": "2026-06-30T09:36:00-04:00"
+        "max_open_market_value": 19358.252721799454,
+        "time": "2026-08-03T13:35:00-04:00"
       },
       "SNOW": {
-        "max_open_market_value": 9913.678862257426,
-        "time": "2026-07-09T04:04:00-04:00"
+        "max_open_market_value": 20788.75210245524,
+        "time": "2026-07-07T11:28:00-04:00"
       },
       "TSLA": {
-        "max_open_market_value": 20627.66681058785,
-        "time": "2026-06-12T07:58:00-04:00"
+        "max_open_market_value": 13748.159984052756,
+        "time": "2026-06-22T10:08:00-04:00"
       },
       "XOM": {
-        "max_open_market_value": 25021.767940483223,
-        "time": "2026-06-12T12:13:00-04:00"
+        "max_open_market_value": 20056.168784898964,
+        "time": "2026-08-21T09:33:00-04:00"
       }
     }
   },
   "daily_max_open_exposure": [
     {
       "date": "2026-06-01",
-      "daily_max_capital_open_exposure": 52315.93523981473,
-      "daily_max_net_open_exposure": 52315.93523981473,
-      "daily_max_gross_open_exposure": 52315.93523981473
+      "daily_max_capital_open_exposure": 33548.821555145,
+      "daily_max_net_open_exposure": 33548.821555145,
+      "daily_max_gross_open_exposure": 33548.821555145
     },
     {
       "date": "2026-06-02",
-      "daily_max_capital_open_exposure": 74121.37445189997,
-      "daily_max_net_open_exposure": 74121.37445189997,
-      "daily_max_gross_open_exposure": 74883.09821519707
+      "daily_max_capital_open_exposure": 86331.40246320418,
+      "daily_max_net_open_exposure": 86331.40246320418,
+      "daily_max_gross_open_exposure": 86331.40246320418
     },
     {
       "date": "2026-06-03",
-      "daily_max_capital_open_exposure": 87206.989961145,
-      "daily_max_net_open_exposure": 87206.989961145,
-      "daily_max_gross_open_exposure": 105275.16121826236
+      "daily_max_capital_open_exposure": 92474.52493412182,
+      "daily_max_net_open_exposure": 92474.52493412182,
+      "daily_max_gross_open_exposure": 92474.52493412182
     },
     {
       "date": "2026-06-04",
-      "daily_max_capital_open_exposure": 132884.78926518906,
-      "daily_max_net_open_exposure": 132884.78926518906,
-      "daily_max_gross_open_exposure": 157526.0005861686
+      "daily_max_capital_open_exposure": 101688.48025587075,
+      "daily_max_net_open_exposure": 101688.48025587075,
+      "daily_max_gross_open_exposure": 107235.86238130902
     },
     {
       "date": "2026-06-05",
-      "daily_max_capital_open_exposure": 148730.36005110276,
-      "daily_max_net_open_exposure": 148730.36005110276,
-      "daily_max_gross_open_exposure": 164981.91715929072
+      "daily_max_capital_open_exposure": 87702.84101831379,
+      "daily_max_net_open_exposure": 87702.84101831379,
+      "daily_max_gross_open_exposure": 87702.84101831379
     },
     {
       "date": "2026-06-08",
-      "daily_max_capital_open_exposure": 144762.5158172607,
-      "daily_max_net_open_exposure": 144762.5158172607,
-      "daily_max_gross_open_exposure": 144762.5158172607
+      "daily_max_capital_open_exposure": 109340.92532783267,
+      "daily_max_net_open_exposure": 109340.92532783267,
+      "daily_max_gross_open_exposure": 109340.92532783267
     },
     {
       "date": "2026-06-09",
-      "daily_max_capital_open_exposure": 137215.04395567902,
-      "daily_max_net_open_exposure": 137215.04395567902,
-      "daily_max_gross_open_exposure": 142637.40134382626
+      "daily_max_capital_open_exposure": 122955.08919711642,
+      "daily_max_net_open_exposure": 122955.08919711642,
+      "daily_max_gross_open_exposure": 122955.08919711642
     },
     {
       "date": "2026-06-10",
-      "daily_max_capital_open_exposure": 116660.4920823328,
-      "daily_max_net_open_exposure": 116660.4920823328,
-      "daily_max_gross_open_exposure": 116830.50931462909
+      "daily_max_capital_open_exposure": 92615.83603215251,
+      "daily_max_net_open_exposure": 92615.83603215251,
+      "daily_max_gross_open_exposure": 92615.83603215251
     },
     {
       "date": "2026-06-11",
-      "daily_max_capital_open_exposure": 121682.95858412852,
-      "daily_max_net_open_exposure": 121682.95858412852,
-      "daily_max_gross_open_exposure": 137660.16693657747
+      "daily_max_capital_open_exposure": 96722.23983711276,
+      "daily_max_net_open_exposure": 96722.23983711276,
+      "daily_max_gross_open_exposure": 96722.23983711276
     },
     {
       "date": "2026-06-12",
-      "daily_max_capital_open_exposure": 111067.54229865597,
-      "daily_max_net_open_exposure": 111067.54229865597,
-      "daily_max_gross_open_exposure": 136884.17788615345
+      "daily_max_capital_open_exposure": 109031.72962499439,
+      "daily_max_net_open_exposure": 109031.72962499439,
+      "daily_max_gross_open_exposure": 109031.72962499439
     },
     {
       "date": "2026-06-15",
-      "daily_max_capital_open_exposure": 105569.08917156885,
-      "daily_max_net_open_exposure": 105569.08917156885,
-      "daily_max_gross_open_exposure": 111610.8716680601
+      "daily_max_capital_open_exposure": 129957.13388219493,
+      "daily_max_net_open_exposure": 129957.13388219493,
+      "daily_max_gross_open_exposure": 129957.13388219493
     },
     {
       "date": "2026-06-16",
-      "daily_max_capital_open_exposure": 87813.61411765768,
-      "daily_max_net_open_exposure": 87813.61411765768,
-      "daily_max_gross_open_exposure": 87813.61411765768
+      "daily_max_capital_open_exposure": 132626.93292588866,
+      "daily_max_net_open_exposure": 132626.93292588866,
+      "daily_max_gross_open_exposure": 144318.93514062517
     },
     {
       "date": "2026-06-17",
-      "daily_max_capital_open_exposure": 124702.20956165093,
-      "daily_max_net_open_exposure": 124702.20956165093,
-      "daily_max_gross_open_exposure": 124702.20956165093
+      "daily_max_capital_open_exposure": 106701.60889020539,
+      "daily_max_net_open_exposure": 106701.60889020539,
+      "daily_max_gross_open_exposure": 106701.60889020539
     },
     {
       "date": "2026-06-18",
-      "daily_max_capital_open_exposure": 135598.73809182463,
-      "daily_max_net_open_exposure": 135598.73809182463,
-      "daily_max_gross_open_exposure": 154757.50416359285
+      "daily_max_capital_open_exposure": 86759.53010179657,
+      "daily_max_net_open_exposure": 86759.53010179657,
+      "daily_max_gross_open_exposure": 86759.53010179657
     },
     {
       "date": "2026-06-22",
-      "daily_max_capital_open_exposure": 142623.86550793002,
-      "daily_max_net_open_exposure": 142623.86550793002,
-      "daily_max_gross_open_exposure": 155707.49242401213
+      "daily_max_capital_open_exposure": 98457.07046050174,
+      "daily_max_net_open_exposure": 98457.07046050174,
+      "daily_max_gross_open_exposure": 98457.07046050174
     },
     {
       "date": "2026-06-23",
-      "daily_max_capital_open_exposure": 132785.11317109762,
-      "daily_max_net_open_exposure": 132785.11317109762,
-      "daily_max_gross_open_exposure": 132785.11317109762
+      "daily_max_capital_open_exposure": 105489.146886258,
+      "daily_max_net_open_exposure": 105489.146886258,
+      "daily_max_gross_open_exposure": 105489.146886258
     },
     {
       "date": "2026-06-24",
-      "daily_max_capital_open_exposure": 140099.4081855226,
-      "daily_max_net_open_exposure": 140099.4081855226,
-      "daily_max_gross_open_exposure": 142558.77859533287
+      "daily_max_capital_open_exposure": 105829.3034052964,
+      "daily_max_net_open_exposure": 105829.3034052964,
+      "daily_max_gross_open_exposure": 105829.3034052964
     },
     {
       "date": "2026-06-25",
-      "daily_max_capital_open_exposure": 153055.4577972921,
-      "daily_max_net_open_exposure": 153055.4577972921,
-      "daily_max_gross_open_exposure": 153055.4577972921
+      "daily_max_capital_open_exposure": 77668.7155782479,
+      "daily_max_net_open_exposure": 77668.7155782479,
+      "daily_max_gross_open_exposure": 77668.7155782479
     },
     {
       "date": "2026-06-26",
-      "daily_max_capital_open_exposure": 154739.65218508148,
-      "daily_max_net_open_exposure": 154739.65218508148,
-      "daily_max_gross_open_exposure": 154739.65218508148
+      "daily_max_capital_open_exposure": 83938.17572027637,
+      "daily_max_net_open_exposure": 83938.17572027637,
+      "daily_max_gross_open_exposure": 83938.17572027637
     },
     {
       "date": "2026-06-29",
-      "daily_max_capital_open_exposure": 156380.666410293,
-      "daily_max_net_open_exposure": 156380.666410293,
-      "daily_max_gross_open_exposure": 156380.666410293
+      "daily_max_capital_open_exposure": 89870.70002399657,
+      "daily_max_net_open_exposure": 89870.70002399657,
+      "daily_max_gross_open_exposure": 89870.70002399657
     },
     {
       "date": "2026-06-30",
-      "daily_max_capital_open_exposure": 108042.31439087816,
-      "daily_max_net_open_exposure": 108042.31439087816,
-      "daily_max_gross_open_exposure": 108042.31439087816
+      "daily_max_capital_open_exposure": 102609.30487761745,
+      "daily_max_net_open_exposure": 102609.30487761745,
+      "daily_max_gross_open_exposure": 102609.30487761745
     },
     {
       "date": "2026-07-01",
-      "daily_max_capital_open_exposure": 113389.55135386305,
-      "daily_max_net_open_exposure": 113389.55135386305,
-      "daily_max_gross_open_exposure": 114042.41261382202
+      "daily_max_capital_open_exposure": 99832.61052411069,
+      "daily_max_net_open_exposure": 99832.61052411069,
+      "daily_max_gross_open_exposure": 99832.61052411069
     },
     {
       "date": "2026-07-02",
-      "daily_max_capital_open_exposure": 127291.71430004595,
-      "daily_max_net_open_exposure": 127291.71430004595,
-      "daily_max_gross_open_exposure": 140457.79379102358
+      "daily_max_capital_open_exposure": 104396.49720549627,
+      "daily_max_net_open_exposure": 104396.49720549627,
+      "daily_max_gross_open_exposure": 105354.84288081652
     },
     {
       "date": "2026-07-06",
-      "daily_max_capital_open_exposure": 134265.7274734657,
-      "daily_max_net_open_exposure": 134265.7274734657,
-      "daily_max_gross_open_exposure": 148805.6794401252
+      "daily_max_capital_open_exposure": 110556.13673690813,
+      "daily_max_net_open_exposure": 110556.13673690813,
+      "daily_max_gross_open_exposure": 110556.13673690813
     },
     {
       "date": "2026-07-07",
-      "daily_max_capital_open_exposure": 133957.1171422641,
-      "daily_max_net_open_exposure": 133957.1171422641,
-      "daily_max_gross_open_exposure": 150336.85589759494
+      "daily_max_capital_open_exposure": 92827.44615091948,
+      "daily_max_net_open_exposure": 92827.44615091948,
+      "daily_max_gross_open_exposure": 92827.44615091948
     },
     {
       "date": "2026-07-08",
-      "daily_max_capital_open_exposure": 124410.64936222829,
-      "daily_max_net_open_exposure": 124410.64936222829,
-      "daily_max_gross_open_exposure": 147943.25187376075
+      "daily_max_capital_open_exposure": 82585.76178366007,
+      "daily_max_net_open_exposure": 82585.76178366007,
+      "daily_max_gross_open_exposure": 82585.76178366007
     },
     {
       "date": "2026-07-09",
-      "daily_max_capital_open_exposure": 140232.84195250372,
-      "daily_max_net_open_exposure": 140232.84195250372,
-      "daily_max_gross_open_exposure": 163775.88815469565
+      "daily_max_capital_open_exposure": 98512.19114863314,
+      "daily_max_net_open_exposure": 98512.19114863314,
+      "daily_max_gross_open_exposure": 104658.19132615904
     },
     {
       "date": "2026-07-10",
-      "daily_max_capital_open_exposure": 117055.29159466378,
-      "daily_max_net_open_exposure": 117055.29159466378,
-      "daily_max_gross_open_exposure": 117055.29159466378
+      "daily_max_capital_open_exposure": 90899.27716983508,
+      "daily_max_net_open_exposure": 90899.27716983508,
+      "daily_max_gross_open_exposure": 90899.27716983508
+    },
+    {
+      "date": "2026-07-13",
+      "daily_max_capital_open_exposure": 105746.03069645511,
+      "daily_max_net_open_exposure": 105746.03069645511,
+      "daily_max_gross_open_exposure": 105746.03069645511
+    },
+    {
+      "date": "2026-07-14",
+      "daily_max_capital_open_exposure": 105930.94385715373,
+      "daily_max_net_open_exposure": 105930.94385715373,
+      "daily_max_gross_open_exposure": 105930.94385715373
+    },
+    {
+      "date": "2026-07-15",
+      "daily_max_capital_open_exposure": 112739.16250267143,
+      "daily_max_net_open_exposure": 112739.16250267143,
+      "daily_max_gross_open_exposure": 112739.16250267143
+    },
+    {
+      "date": "2026-07-16",
+      "daily_max_capital_open_exposure": 89894.63883762292,
+      "daily_max_net_open_exposure": 89894.63883762292,
+      "daily_max_gross_open_exposure": 89894.63883762292
+    },
+    {
+      "date": "2026-07-17",
+      "daily_max_capital_open_exposure": 79402.57068579046,
+      "daily_max_net_open_exposure": 79402.57068579046,
+      "daily_max_gross_open_exposure": 82088.38083471435
+    },
+    {
+      "date": "2026-07-20",
+      "daily_max_capital_open_exposure": 85324.86434944587,
+      "daily_max_net_open_exposure": 85324.86434944587,
+      "daily_max_gross_open_exposure": 85324.86434944587
+    },
+    {
+      "date": "2026-07-21",
+      "daily_max_capital_open_exposure": 111338.0670391446,
+      "daily_max_net_open_exposure": 111338.0670391446,
+      "daily_max_gross_open_exposure": 111338.0670391446
+    },
+    {
+      "date": "2026-07-22",
+      "daily_max_capital_open_exposure": 124304.31020924197,
+      "daily_max_net_open_exposure": 124304.31020924197,
+      "daily_max_gross_open_exposure": 124304.31020924197
+    },
+    {
+      "date": "2026-07-23",
+      "daily_max_capital_open_exposure": 97183.44526065941,
+      "daily_max_net_open_exposure": 97183.44526065941,
+      "daily_max_gross_open_exposure": 97183.44526065941
+    },
+    {
+      "date": "2026-07-24",
+      "daily_max_capital_open_exposure": 87689.81645506427,
+      "daily_max_net_open_exposure": 87689.81645506427,
+      "daily_max_gross_open_exposure": 87689.81645506427
+    },
+    {
+      "date": "2026-07-27",
+      "daily_max_capital_open_exposure": 94642.71136706784,
+      "daily_max_net_open_exposure": 94642.71136706784,
+      "daily_max_gross_open_exposure": 94642.71136706784
+    },
+    {
+      "date": "2026-07-28",
+      "daily_max_capital_open_exposure": 85277.75436445474,
+      "daily_max_net_open_exposure": 85277.75436445474,
+      "daily_max_gross_open_exposure": 85277.75436445474
+    },
+    {
+      "date": "2026-07-29",
+      "daily_max_capital_open_exposure": 89675.07507410913,
+      "daily_max_net_open_exposure": 89675.07507410913,
+      "daily_max_gross_open_exposure": 89675.07507410913
+    },
+    {
+      "date": "2026-07-30",
+      "daily_max_capital_open_exposure": 109061.26991167436,
+      "daily_max_net_open_exposure": 109061.26991167436,
+      "daily_max_gross_open_exposure": 109061.26991167436
+    },
+    {
+      "date": "2026-07-31",
+      "daily_max_capital_open_exposure": 125012.0209477262,
+      "daily_max_net_open_exposure": 125012.0209477262,
+      "daily_max_gross_open_exposure": 125012.0209477262
+    },
+    {
+      "date": "2026-08-03",
+      "daily_max_capital_open_exposure": 115177.11502397456,
+      "daily_max_net_open_exposure": 115177.11502397456,
+      "daily_max_gross_open_exposure": 115177.11502397456
+    },
+    {
+      "date": "2026-08-04",
+      "daily_max_capital_open_exposure": 127096.43813777938,
+      "daily_max_net_open_exposure": 127096.43813777938,
+      "daily_max_gross_open_exposure": 127096.43813777938
+    },
+    {
+      "date": "2026-08-05",
+      "daily_max_capital_open_exposure": 117488.70326679407,
+      "daily_max_net_open_exposure": 117488.70326679407,
+      "daily_max_gross_open_exposure": 117488.70326679407
+    },
+    {
+      "date": "2026-08-06",
+      "daily_max_capital_open_exposure": 120878.17878374754,
+      "daily_max_net_open_exposure": 120878.17878374754,
+      "daily_max_gross_open_exposure": 120878.17878374754
+    },
+    {
+      "date": "2026-08-07",
+      "daily_max_capital_open_exposure": 109608.7067724919,
+      "daily_max_net_open_exposure": 109608.7067724919,
+      "daily_max_gross_open_exposure": 109608.70677249189
+    },
+    {
+      "date": "2026-08-10",
+      "daily_max_capital_open_exposure": 115148.9310790358,
+      "daily_max_net_open_exposure": 115148.9310790358,
+      "daily_max_gross_open_exposure": 115148.9310790358
+    },
+    {
+      "date": "2026-08-11",
+      "daily_max_capital_open_exposure": 127127.669518826,
+      "daily_max_net_open_exposure": 127127.669518826,
+      "daily_max_gross_open_exposure": 127127.669518826
+    },
+    {
+      "date": "2026-08-12",
+      "daily_max_capital_open_exposure": 93014.77879237705,
+      "daily_max_net_open_exposure": 93014.77879237705,
+      "daily_max_gross_open_exposure": 93014.77879237705
+    },
+    {
+      "date": "2026-08-13",
+      "daily_max_capital_open_exposure": 96245.50381014773,
+      "daily_max_net_open_exposure": 96245.50381014773,
+      "daily_max_gross_open_exposure": 96245.50381014773
+    },
+    {
+      "date": "2026-08-14",
+      "daily_max_capital_open_exposure": 80124.14994245421,
+      "daily_max_net_open_exposure": 80124.14994245421,
+      "daily_max_gross_open_exposure": 80124.14994245421
+    },
+    {
+      "date": "2026-08-17",
+      "daily_max_capital_open_exposure": 84970.77960718513,
+      "daily_max_net_open_exposure": 84970.77960718513,
+      "daily_max_gross_open_exposure": 84970.77960718513
+    },
+    {
+      "date": "2026-08-18",
+      "daily_max_capital_open_exposure": 56138.20565895563,
+      "daily_max_net_open_exposure": 56138.20565895563,
+      "daily_max_gross_open_exposure": 62987.50054705239
+    },
+    {
+      "date": "2026-08-19",
+      "daily_max_capital_open_exposure": 81037.58688445945,
+      "daily_max_net_open_exposure": 81037.58688445945,
+      "daily_max_gross_open_exposure": 81037.58688445945
+    },
+    {
+      "date": "2026-08-20",
+      "daily_max_capital_open_exposure": 74504.83074862567,
+      "daily_max_net_open_exposure": 74504.83074862567,
+      "daily_max_gross_open_exposure": 74504.83074862567
+    },
+    {
+      "date": "2026-08-21",
+      "daily_max_capital_open_exposure": 83955.3986669655,
+      "daily_max_net_open_exposure": 83955.3986669655,
+      "daily_max_gross_open_exposure": 83955.3986669655
+    },
+    {
+      "date": "2026-08-24",
+      "daily_max_capital_open_exposure": 90359.79262735859,
+      "daily_max_net_open_exposure": 90359.79262735859,
+      "daily_max_gross_open_exposure": 90359.79262735859
+    },
+    {
+      "date": "2026-08-25",
+      "daily_max_capital_open_exposure": 83680.92106282322,
+      "daily_max_net_open_exposure": 83680.92106282322,
+      "daily_max_gross_open_exposure": 83680.92106282322
+    },
+    {
+      "date": "2026-08-26",
+      "daily_max_capital_open_exposure": 71159.9805744878,
+      "daily_max_net_open_exposure": 71159.9805744878,
+      "daily_max_gross_open_exposure": 77492.71574475797
+    },
+    {
+      "date": "2026-08-27",
+      "daily_max_capital_open_exposure": 70539.72023343488,
+      "daily_max_net_open_exposure": 70539.72023343488,
+      "daily_max_gross_open_exposure": 97148.12905069823
+    },
+    {
+      "date": "2026-08-28",
+      "daily_max_capital_open_exposure": 70942.52458112313,
+      "daily_max_net_open_exposure": 70942.52458112313,
+      "daily_max_gross_open_exposure": 84886.07702298806
+    },
+    {
+      "date": "2026-08-30",
+      "daily_max_capital_open_exposure": 50825.731190523315,
+      "daily_max_net_open_exposure": 50825.731190523315,
+      "daily_max_gross_open_exposure": 64551.187297857774
     }
   ],
   "daily_max_open_exposure_summary": {
-    "days_observed": 28,
-    "days_with_exposure": 28,
-    "mean": 123523.60798132286,
-    "standard_deviation": 24867.153091982258,
-    "max": 156380.666410293,
-    "min": 52315.93523981473,
+    "days_observed": 64,
+    "days_with_exposure": 64,
+    "mean": 96174.65253499312,
+    "standard_deviation": 19187.389562724555,
+    "max": 132626.93292588866,
+    "min": 33548.821555145,
     "capital_basis": "net_positions",
     "net_positions": {
-      "days_observed": 28,
-      "days_with_exposure": 28,
-      "mean": 123523.60798132286,
-      "standard_deviation": 24867.153091982258,
-      "max": 156380.666410293,
-      "min": 52315.93523981473
+      "days_observed": 64,
+      "days_with_exposure": 64,
+      "mean": 96174.65253499312,
+      "standard_deviation": 19187.389562724555,
+      "max": 132626.93292588866,
+      "min": 33548.821555145
     },
     "virtual_ledger": {
-      "days_observed": 28,
-      "days_with_exposure": 28,
-      "mean": 132083.13327027913,
-      "standard_deviation": 27801.901784394642,
-      "max": 164981.91715929072,
-      "min": 52315.93523981473
+      "days_observed": 64,
+      "days_with_exposure": 64,
+      "mean": 97651.04296884897,
+      "standard_deviation": 18316.232146149,
+      "max": 144318.93514062517,
+      "min": 33548.821555145
     }
   }
 }

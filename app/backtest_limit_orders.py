@@ -84,7 +84,7 @@ class ExtendedLimitOrders:
 			owner=key[0];book=self.p.books[owner]
 			event=dict(order['event'],received_dt=pd.Timestamp(when).to_pydatetime(),time=pd.Timestamp(when).isoformat(),_limit_fill=True,_execution_fill_price=order['limit'])
 			position=book.positions.get(ticker)
-			if not order['exit_order'] and owner=='post_stretch_range':
+			if not order['exit_order'] and owner=='range_zone_2':
 				from range_strategy import post_stretch_entry_side
 				_,row=self.p.context(ticker,when)
 				if row is None or post_stretch_entry_side(order['limit'],row)!=order['side']:

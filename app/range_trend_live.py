@@ -7,7 +7,7 @@ from backtest_sessions import BacktestSessions
 from golden_cross_history import GoldenCrossHistory
 from cross_strategy_indicators import fast_moving_average_reversed
 from cross_entry_policy import attach_cross_turning_context
-from range_strategy import attach_turning_point_gap_reference,attach_post_stretch_context
+from range_strategy import attach_turning_point_gap_reference
 from trend_strategy import prepare_strategy_frame
 from trend_entry_guard import restore_live_cycle_ids
 from range_trend_portfolio import RangeTrendPortfolio
@@ -26,6 +26,7 @@ def zone_identity(active,reconstructed,previous):
 class RangeTrendLive:
 	def __init__(self,bt,data_api,broker,redis,settings,options,base,enabled=False,tickers=()):
 		self.bt,self.data_api,self.api,self.r,self.settings,self.options,self.base=bt,data_api,broker,redis,settings,options,base
+		self.settings.range_zone_options=options
 		self.enabled=enabled;self.prefix=None;self.tickers=set(tickers)
 	def namespace(self):
 		if self.prefix is None:self.prefix='range_trend_4h:'+str(self.api.get_account().id)+':'
@@ -82,7 +83,7 @@ class RangeTrendLive:
 		history=GoldenCrossHistory(self.data_api,self.settings,self.bt.trade_records_instance._4hr_time_frame)
 		f=history.get_frame(ticker,now-pd.Timedelta(days=1),now)
 		if f.empty:return None
-		points=fast_moving_average_reversed(f,'4h');f=attach_cross_turning_context(attach_turning_point_gap_reference(attach_post_stretch_context(f),points),points)
+		points=fast_moving_average_reversed(f,'4h');f=attach_cross_turning_context(attach_turning_point_gap_reference(f,points),points)
 		f=restore_live_cycle_ids(prepare_strategy_frame(f,points,self.options),saved.get('trend_entry_guard',{}))
 		# Preserve zone identity across rolling-history refreshes and process restarts.
 		zones=saved.get('zone_state',{})
@@ -102,6 +103,7 @@ class RangeTrendLive:
 		p=RangeTrendPortfolio(adapter,self.settings,s,{ticker:f},self.base)
 		# These are virtual ledger fills; only NetBroker submits real broker orders.
 		p.limit_orders.submit=lambda *args,**kwargs:False
+		if saved.get('books',{}).get('post_stretch_range',{}).get('position'):raise RuntimeError('Close or migrate legacy post-stretch live inventory before V7')
 		for owner,data in saved.get('books',{}).items():
 			if owner not in p.books:continue
 			book=p.books[owner]
@@ -114,14 +116,22 @@ class RangeTrendLive:
 			if data.get('last_exit'):book.last_exit_time_by_ticker[ticker]=pd.Timestamp(data['last_exit']).to_pydatetime()
 			if data.get('last_fill') and ticker in book.positions:p.last_heikin_ashi_entry[owner,ticker,book.positions[ticker].side]=(pd.Timestamp(data['last_fill']),book.positions[ticker])
 		for owner in saved.get('outside_exit_armed',[]):
-			if owner in ('range','post_stretch_range','trend') and any(ticker in p.books[o].positions for o in p.outside_exit_owners(owner)):
-				p.outside_exit_armed[ticker,owner]=True
+			if owner in ('range','range_zone_2','trend') and any(ticker in p.books[o].positions for o in p.outside_exit_owners(owner)):
+				p.outside_exit_armed[ticker,owner]='triggered' if owner in saved.get('outside_exit_triggered',[]) else True
+		for owner in saved.get('adverse_exit_armed',[]):
+			if owner in p.books and ticker in p.books[owner].positions:p.adverse_exit_armed.add((owner,ticker))
+		if saved.get('outside_forced_exit_candidate'):p.outside_forced_exit_candidates[ticker]=saved['outside_forced_exit_candidate']
+		for side,state in saved.get('outside_range_attempts',{}).items():p.outside_range_attempts[ticker,side]=state
+		if saved.get('outside_exception_position') and ticker in p.books['range'].positions:p.outside_exception_positions[ticker]=saved['outside_exception_position']
+		if saved.get('range_z2_state'):p.range_z2_states[ticker]=saved['range_z2_state']
+		if saved.get('range_zone_2_consumed'):p.range_zone_2_consumed[ticker]=saved['range_zone_2_consumed']
 		for owner,state in saved.get('trend_entry_guard',{}).items():p.trend_entry_guard.states[owner,ticker]=state
 		for name,identity in saved.get('last_trend_reversal',{}).items():p.last_trend_reversal[name,ticker]=identity
 		for name,visit in saved.get('trend_band_visits',{}).items():
 			if name in p.books and ticker in p.books[name].positions:p.trend_band_visits[name,ticker]=visit
 		for side,stamp in saved.get('last_range_entry',{}).items():p.last_range_entry[ticker,side]=int(p.times[ticker].searchsorted(pd.Timestamp(stamp).value,side='right'))-1
 		for owner,event in saved.get('blocked_exits',{}).items():
+			if owner not in p.books:continue
 			position=p.books[owner].positions.get(ticker)
 			if position is not None:
 				for name in ('received_dt','dt','sort_dt'):
@@ -143,7 +153,7 @@ class RangeTrendLive:
 			if owner=='cross':continue
 			position=book.positions.get(ticker);last=p.last_heikin_ashi_entry.get((owner,ticker,position.side)) if position else None
 			books[owner]=dict(position=asdict(position) if position else None,realized=book.realized_by_ticker.get(ticker,0.),last_exit=book.last_exit_time_by_ticker.get(ticker),last_fill=last[0] if last else None)
-		payload=dict(outside_exit_armed=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed],lower_timeframe_states={owner:state for (owner,t),state in p.lower_states.items()},trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
+		payload=dict(range_z2_state=p.range_z2_states.get(ticker),outside_forced_exit_candidate=p.outside_forced_exit_candidates.get(ticker),outside_range_attempts={side:state for (t,side),state in p.outside_range_attempts.items() if t==ticker},outside_exception_position=p.outside_exception_positions.get(ticker),adverse_exit_armed=[owner for owner,t in p.adverse_exit_armed if t==ticker],range_zone_2_consumed=p.range_zone_2_consumed.get(ticker),outside_exit_triggered=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed=='triggered'],outside_exit_armed=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed],lower_timeframe_states={owner:state for (owner,t),state in p.lower_states.items()},trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
 		check();self.r.set(key,json.dumps(payload,default=lambda v:v.isoformat() if hasattr(v,'isoformat') else str(v),allow_nan=False))
 		for event in p.aggregate.trade_events:self.r.xadd(prefix+'virtual_fills',{k:json.dumps(v,default=str) for k,v in event.items()})
 		return payload['net_target']

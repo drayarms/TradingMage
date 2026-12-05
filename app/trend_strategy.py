@@ -10,7 +10,7 @@ def finite(*values):return all(v is not None and math.isfinite(v) for v in value
 
 def prepare_strategy_frame(frame,points,options):
 	frame=annotate_trend_zones(frame,points,trend_cloud_condition_enabled=options.trend_cloud_condition_enabled,trend_heikin_ashi_streak_condition_enabled=options.trend_heikin_ashi_streak_condition_enabled,trend_cloud_fast_ma_band_gap_fraction=options.trend_cloud_fast_ma_band_gap_fraction,trend_heikin_ashi_streak_min_candles=options.trend_heikin_ashi_streak_min_candles,trend_heikin_ashi_streak_max_ma_gap_atr_multiple=options.trend_heikin_ashi_streak_max_ma_gap_atr_multiple)
-	frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple)
+	frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple,universal_zone_min_bollinger_gap_expansion_multiple=options.universal_zone_min_bollinger_gap_expansion_multiple,universal_zone_min_batch_atr_multiple=options.universal_zone_min_batch_atr_multiple)
 	for field in ('universal_peak','universal_trough'):
 		starts=frame[field] & ~frame[field].shift(1,fill_value=False)
 		last=None;elapsed=[]

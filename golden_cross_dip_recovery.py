@@ -87,7 +87,10 @@ class StrategySettings:
 	fast_moving_average_reversed: bool = True
 	fast_moving_average_reversal_timeframe: str = '4h'
 
+	range_stretch_strategy_enabled: bool = True
+
 	def __post_init__(self):
+		if type(self.range_stretch_strategy_enabled) is not bool:raise ValueError("range_stretch_strategy_enabled must be boolean")
 		if not isinstance(self.exit_range_near_fast_ma_after_heikin_ashi_streak,bool):raise ValueError("exit_range_near_fast_ma_after_heikin_ashi_streak must be boolean")
 		if not isinstance(self.exit_range_stretch_near_fast_ma_after_heikin_ashi_streak,bool):raise ValueError("exit_range_stretch_near_fast_ma_after_heikin_ashi_streak must be boolean")
 		if not math.isfinite(self.fast_ma_proximity_atr_multiple) or self.fast_ma_proximity_atr_multiple<0:raise ValueError("fast_ma_proximity_atr_multiple must be finite and nonnegative")
@@ -218,7 +221,7 @@ def build_indicator_frame(bars, settings, bar_duration=None):
 	frame['bollinger_lower'] = band_mid - settings.bollinger_std_dev * band_std
 	frame['completed_at'] = frame.index+(bar_duration if bar_duration is not None else pd.Timedelta(hours=4))
 	from cross_entry_policy import attach_cross_entry_context
-	return attach_cross_entry_context(annotate_market_conditions(attach_entry_cross_references(frame), settings.extreme_price_stretch_atr_multiple, settings.range_bollinger_gap_similarity_ratio, settings.extreme_price_stretch_min_bollinger_gap_atr_multiple, settings.range_max_atr_to_bollinger_gap_ratio, bollinger_proximity_atr_multiple=settings.bollinger_proximity_atr_multiple))
+	return attach_cross_entry_context(annotate_market_conditions(attach_entry_cross_references(frame), settings.extreme_price_stretch_atr_multiple, settings.range_bollinger_gap_similarity_ratio, settings.extreme_price_stretch_min_bollinger_gap_atr_multiple, settings.range_max_atr_to_bollinger_gap_ratio, bollinger_proximity_atr_multiple=settings.bollinger_proximity_atr_multiple,native_settings=settings,timeframe="1h" if bar_duration==pd.Timedelta(hours=1) else "4h" if bar_duration is None or bar_duration==pd.Timedelta(hours=4) else "other"))
 
 
 def attach_entry_cross_references(frame):

@@ -36,9 +36,13 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			owner,ticker=key;book=self.p.books[owner];calendar=book.market_data['execution_sessions'];position=book.positions.get(ticker)
 			if pd.Timestamp(when)>=order['expires']:self.finish(key,when,'expired');continue
 			if order['exit_order'] and position is not order['position']:self.finish(key,when,'cancelled_stale_position');continue
+			if not order['exit_order'] and owner=='range_zone_2':
+				_,row=self.p.context(ticker,when)
+				if row is None or row.get('range_z2_trigger_id')!=order['event'].get('_range_z2_trigger') or (order['event'].get('_range_z2_repeat') and pd.Timestamp(row['completed_at']).isoformat()!=order['event'].get('_range_z2_candle')):
+					self.finish(key,when,'cancelled_range_z2_trigger_or_add_window_changed');continue
 			if not order['exit_order'] and owner in LOWER_OWNERS and not self.p.lower_pending_valid(owner,ticker,order['side'],when,order,bars):
 				self.finish(key,when,'cancelled_lower_timeframe_entry_no_longer_valid');continue
-			if not order['exit_order'] and self.p.outside_range_entry_reason(owner,ticker,order['side'],when):
+			if not order['exit_order'] and not order['event'].get('_outside_range_exception') and self.p.outside_range_entry_reason(owner,ticker,order['side'],when):
 				self.finish(key,when,'cancelled_position_outside_range_zone');continue
 			if not order['exit_order'] and self.p.trend_entry_opposing_1h_trend(owner,ticker,order['side'],when):
 				self.finish(key,when,'cancelled_trend_opposing_1h_trend');continue
@@ -62,6 +66,7 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			else:
 				qty=order['qty']
 				if owner in LOWER_OWNERS:qty=self.p.lower_quantity(owner,ticker,order['limit'])
+				elif owner=='range_zone_2':qty=self.p.base/order['limit']
 				elif owner.startswith('trend_'):qty=self.p.trend_quantity(owner,ticker,order['limit'])
 				else:qty=min(qty,max(0.,self.p.base*self.p.settings.max_exposure_multiple-self.p.range_exposure(ticker,order['limit'],order['side']))/order['limit'])
 				if qty<=0:self.finish(key,when,'cancelled_exposure_cap');continue
@@ -76,8 +81,10 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 					if self.pending.get(key) is order:self.finish(key,when,'cancelled_entry_no_longer_valid')
 					continue
 				filled=self.p.bt._open_or_add_position(book,event,order['side'],qty)
-				if filled and owner in {'range','post_stretch_range'}:
+				if filled and owner=='range_zone_2':self.p.range_z2_filled(ticker,event)
+				if filled and owner=='range':
 					index,_=self.p.context(ticker,when);self.p.last_range_entry[ticker,order['side']]=index
+					if event.get('_outside_range_exception'):self.p.outside_exception_filled(ticker,order['side'],event['_outside_range_exception'])
 			if filled:
 				volume_left[volume_key]=available-qty-replacement_qty
 				book.trade_events[-1].update(entry_trigger=event.get('entry_trigger'),signal_time=order['event']['time'],exit_reason=event.get('exit_reason'),order_type='limit',limit_price=order['limit'])

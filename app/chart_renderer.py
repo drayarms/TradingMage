@@ -18,6 +18,8 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 	x=ChartTimeAxis(data.get('sessions',[]))
 	o=data['options'];layers=data['layers'];tf=o['plotted_candlesticks'];candles=layers.get(tf,{}).get('candles',[])
 	duration=pd.Timedelta(tf).total_seconds()/86400;handles=[];zone_labels=set()
+	from chart_session_shading import draw_session_shading
+	handles.extend(draw_session_shading(ax,x,data.get('sessions',[]),data['start'],data['end']))
 	for row in candles:
 		when=x(row['time']);op,cl,hi,lo=(row[k] for k in ('open','close','high','low'))
 		color='green' if cl>=op else 'red'
@@ -47,7 +49,9 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 				if right<=left:continue
 				areas=[];mid=(upper+lower)/2
 				if selector=='plotted_range_zone':
-					if r.get('ranging_market') and settings.get('shade_ranging_area',True):areas.append(('Range',lower,upper,'#D3E85A'))
+					if settings.get('shade_ranging_area',True):
+						# Zone 2 shading is hidden; normal-range shading remains independent.
+						if r.get('ranging_market'):areas.append(('Range',lower,upper,'#D3E85A'))
 					if settings.get('range_transition_zones_enabled',True):
 						if r.get('bullish_transition'):areas.append(('Range likely transitioning to a bullish stretch',lower,upper,'#FFFF00'))
 						if r.get('bearish_transition'):areas.append(('Range likely transitioning to a bearish stretch',lower,upper,'#FFFF00'))
@@ -66,7 +70,8 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 			if not all(finite(v) for v in (upper,lower)) or upper<=lower:continue
 			left=max(x(row['completed_at']),x(data['start']));right=min(x(outside_rows[index+1]['completed_at']) if index+1<len(outside_rows) else x(data['end']),x(data['end']))
 			if right<=left:continue
-			color='#A8556D';label='Outside range zone ('+selected+')'
+			bullish=bool(row.get('outside_bullish_range_zone'))
+			color='#40C7BD' if bullish else '#E83E8C';label=('Trending up outside range zone (' if bullish else 'Trending down outside range zone (')+selected+')'
 			ax.add_patch(Rectangle((left,lower),right-left,upper-lower,facecolor=color,alpha=.45,edgecolor='none',zorder=.4,label=label))
 			if label not in zone_labels:handles.append(Patch(facecolor=color,alpha=.45,label=label));zone_labels.add(label)
 		if o.get('shade_trend_zones',True):
@@ -120,13 +125,13 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 			marker=trade_marker(event)
 			color=ENTRY_COLOR;when=x(event['time']);price=float(event['price'])
 			ax.scatter(when,price,marker=marker,s=180 if owner=='range' else 90,color=color,edgecolors=None if owner=='range' else 'black',linewidths=2.6 if owner in {'range','lower_timeframe_trend'} else .5,zorder=5)
-			ax.annotate(f"${abs(price*float(event['num_shares'])):,.2f}",(when,price),xytext=(0,10),textcoords='offset points',ha='center',fontsize=7)
+			if o.get('chart_labels_enabled',False):ax.annotate(f"${abs(price*float(event['num_shares'])):,.2f}",(when,price),xytext=(0,10),textcoords='offset points',ha='center',fontsize=7)
 		for event in exits or []:
 			price=event.get('price') or fallback_price(event['time'])
 			if price is None:continue
 			owner=event.get('strategy_type','cross');when=x(event['time'])
-			ax.scatter(when,price,marker=trade_marker(event),s=150 if owner=='range' else 70,facecolors=EXIT_COLOR,edgecolors=EXIT_COLOR,linewidths=3.0 if owner in {'range','lower_timeframe_trend'} else 1.8 if owner=='post_stretch_range' else 1.2,zorder=5)
-			ax.annotate('EXIT',(when,price),xytext=(0,9),textcoords='offset points',ha='center',fontsize=7)
+			ax.scatter(when,price,marker=trade_marker(event),s=150 if owner=='range' else 70,facecolors=EXIT_COLOR,edgecolors=EXIT_COLOR,linewidths=3.0 if owner in {'range','lower_timeframe_trend'} else 1.8 if owner=='range_zone_2' else 1.2,zorder=5)
+			if o.get('chart_labels_enabled',False):ax.annotate('EXIT',(when,price),xytext=(0,9),textcoords='offset points',ha='center',fontsize=7)
 		for label,marker,color in legend_styles():handles.append(Line2D([0],[0],marker=marker,linestyle='None',color=color,markeredgewidth=3.0 if label.startswith('Range ') and label.endswith('exit') else 1.,label=label))
 	if lux_algo_symbols:
 		for event in signals or []:
@@ -137,7 +142,7 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 			marker='X' if exit_signal else '^' if side=='buy' else 'v' if side=='sell' else 'x'
 			color=('#0080FF' if name=='bullish_exit' else '#FF8C00') if exit_signal else 'green' if side=='buy' else 'red' if side=='sell' else 'gray'
 			when=x(event['time']);ax.scatter(when,float(price),marker=marker,s=28,color=color,alpha=1 if exit_signal else .45,zorder=3)
-			ax.annotate('TV '+str(event.get('timeframe') or '')+' '+name,(when,float(price)),xytext=(3,3),textcoords='offset points',fontsize=6,alpha=.65)
+			if o.get('chart_labels_enabled',False):ax.annotate('TV '+str(event.get('timeframe') or '')+' '+name,(when,float(price)),xytext=(3,3),textcoords='offset points',fontsize=6,alpha=.65)
 		for label,marker,color in [('TradingView buy signal (TV)','^','green'),('TradingView sell signal (TV)','v','red'),('TradingView bullish exit (TV)','X','#0080FF'),('TradingView bearish exit (TV)','X','#FF8C00')]:handles.append(Line2D([0],[0],marker=marker,linestyle='None',color=color,label=label))
 	if indicators and settings.get('fast_moving_average_reversed',True):
 		for r in reversals or []:

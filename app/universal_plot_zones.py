@@ -4,9 +4,14 @@ import pandas as pd
 
 UNIVERSAL_FIELDS=('universal_peak','universal_trough')
 
-def annotate_universal_zones(frame,gradient_candles=2,points=(),universal_zone_min_fast_ma_change_atr_multiple=2.):
+def annotate_universal_zones(frame,gradient_candles=2,points=(),universal_zone_min_fast_ma_change_atr_multiple=2.,universal_zone_min_bollinger_gap_expansion_multiple=1.5,universal_zone_min_batch_atr_multiple=1.1,outside_range_settings=None):
 	if type(gradient_candles) is not int or gradient_candles<1:raise ValueError('universal_zone_gradient_candles must be a positive integer')
 	if isinstance(universal_zone_min_fast_ma_change_atr_multiple,bool) or not math.isfinite(universal_zone_min_fast_ma_change_atr_multiple) or universal_zone_min_fast_ma_change_atr_multiple<0:raise ValueError('universal_zone_min_fast_ma_change_atr_multiple must be nonnegative and finite')
+	from range_outside_zone import annotate_outside_range_zones,OUTSIDE_ZONE_FIELDS
+	if outside_range_settings is not None or not all(name in frame for name in OUTSIDE_ZONE_FIELDS):
+		frame=annotate_outside_range_zones(frame,getattr(outside_range_settings,'exit_range_position_outside_range_zone_candles',2),getattr(outside_range_settings,'outside_range_zone_gradient_candles',1),getattr(outside_range_settings,'outside_range_zone_opposite_gradient_magnitude_ratio',.6))
+	from universal_batch_atr import batch_atr_conditions
+	batch=batch_atr_conditions(frame,points,universal_zone_min_batch_atr_multiple)
 	out=frame.copy();n=gradient_candles
 	rows=list(frame.itertuples());events=[]
 	for point in points:
@@ -31,7 +36,22 @@ def annotate_universal_zones(frame,gradient_candles=2,points=(),universal_zone_m
 	atr=frame.get('atr',pd.Series(float('nan'),index=frame.index))
 	valid_atr=atr.map(lambda v:pd.notna(v) and math.isfinite(v) and v>0)
 	threshold=universal_zone_min_fast_ma_change_atr_multiple*atr
-	shared=band_conditions[0] & band_conditions[1] & valid_atr
-	out['universal_peak']=(shared & (fast_change>0) & (fast_change>=threshold)).fillna(False).astype(bool)
-	out['universal_trough']=(shared & (fast_change<0) & (-fast_change>=threshold)).fillna(False).astype(bool)
+	# Peaks require only upper-band deceleration; troughs only lower-band acceleration.
+	out['universal_peak']=(band_conditions[1] & valid_atr & (fast_change>0) & (fast_change>=threshold)).fillna(False).astype(bool)
+	out['universal_trough']=(band_conditions[0] & valid_atr & (fast_change<0) & (-fast_change>=threshold)).fillna(False).astype(bool)
+	if not math.isfinite(universal_zone_min_bollinger_gap_expansion_multiple) or universal_zone_min_bollinger_gap_expansion_multiple<1:raise ValueError('Invalid universal gap expansion multiple')
+	for name,values in batch.items():out[name]=values
+	out['universal_peak']=out['universal_peak'] & out['universal_peak_batch_atr_valid']
+	out['universal_trough']=out['universal_trough'] & out['universal_trough_batch_atr_valid']
+	min_peak=min_trough=float('inf'); peak_active=trough_active=False; peaks=[];troughs=[]
+	for row in out.itertuples():
+		gap=row.bollinger_upper-row.bollinger_lower
+		valid=math.isfinite(gap) and gap>0
+		if valid:min_peak=min(min_peak,gap);min_trough=min(min_trough,gap)
+		peak=bool(row.universal_peak and (peak_active or valid and gap>= universal_zone_min_bollinger_gap_expansion_multiple*min_peak))
+		trough=bool(row.universal_trough and (trough_active or valid and gap>= universal_zone_min_bollinger_gap_expansion_multiple*min_trough))
+		if peak and not peak_active:min_trough=gap
+		if trough and not trough_active:min_peak=gap
+		peaks.append(peak);troughs.append(trough);peak_active=peak;trough_active=trough
+	out['universal_peak']=peaks;out['universal_trough']=troughs
 	return out

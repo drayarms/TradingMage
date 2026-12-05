@@ -24,13 +24,20 @@ def valid(row):
 	values=[row.get(k) for k in ('bollinger_upper','bollinger_lower','atr')]
 	return all(v is not None and math.isfinite(v) and v>0 for v in values) and values[0]>values[1]
 
-def range_entry_side(price,row,min_gap_ratio=.7,proximity_atr_multiple=.2):
-	if not valid(row) or not row.get('ranging_market',False): return None
-	peak=row.get(GAP_REFERENCE)
-	if peak is None or not math.isfinite(peak) or peak<=0: return None
-	if row['bollinger_upper']-row['bollinger_lower']<min_gap_ratio*peak: return None
-	if price<row['bollinger_lower']+proximity_atr_multiple*row['atr']: return 'long'
-	if price>row['bollinger_upper']-proximity_atr_multiple*row['atr']: return 'short'
+def approaching_band(price,row,band,previous=None,proximity_atr_multiple=.2,projection_candles=1):
+	"""Current quote against current or one-candle projected completed band."""
+	if not valid(row) or not math.isfinite(price) or price<=0:return False
+	value=row[band];values=[value]
+	old=(previous or {}).get(band)
+	if old is not None and math.isfinite(old):
+		values.extend(value+ahead*(value-old)/2 for ahead in range(1,projection_candles+1))
+	return any(v>0 and (price<v+proximity_atr_multiple*row['atr'] if band=='bollinger_lower' else price>v-proximity_atr_multiple*row['atr']) for v in values)
+
+def range_entry_side(price,row,min_gap_ratio=None,proximity_atr_multiple=.2,previous=None,projection_candles=1):
+	# min_gap_ratio retained only as an internal legacy-call compatibility slot.
+	if not row.get('ranging_market',False):return None
+	if approaching_band(price,row,'bollinger_lower',previous,proximity_atr_multiple,projection_candles):return 'long'
+	if approaching_band(price,row,'bollinger_upper',previous,proximity_atr_multiple,projection_candles):return 'short'
 	return None
 
 def range_exit_reason(side,price,rows,index,projection_candles=1,proximity_atr_multiple=.2):

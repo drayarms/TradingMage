@@ -14,7 +14,7 @@ class StrategyPortfolio:
 		self.heikin_ashi_runs=HeikinAshiRuns({},settings.heikin_ashi_filter_candles)
 		self.bt,self.settings,self.base=bt,settings,base
 		self.books={'cross':cross_state,'range':SimState(),'post_stretch_range':SimState()}
-		self.enabled={'cross':settings.cross_strategy_enabled,'range':settings.range_strategy_enabled,'post_stretch_range':settings.range_strategy_enabled}
+		self.enabled={'cross':settings.cross_strategy_enabled,'range':settings.range_strategy_enabled,'post_stretch_range':settings.range_stretch_strategy_enabled}
 		self.prices=cross_state.last_price_by_ticker
 		# Price dictionaries are immutable within a run. Build UTC indexes once so
 		# Eastern signal arrivals never scan a complete per-ticker minute history.

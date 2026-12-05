@@ -4,9 +4,11 @@ from matplotlib.legend import Legend
 
 
 def _group(label):
+	if label in {'Extended hours','Closed (compressed)'}:return 'Sessions'
+	if label.startswith(('Trending up outside range zone','Trending down outside range zone')):return 'Zones'
 	if label.startswith('TradingView'):return 'LuxAlgo'
 	if 'reversal' in label:return 'Fast MA turning points'
-	if label.startswith(('Trend ','Range ','Range stretch ','Lower timeframe trend ')) and label.endswith(('entry','exit')):return 'Trades'
+	if label.startswith(('Trend ','Range ','Range Zone 2 ','Lower timeframe trend ')) and label.endswith(('entry','exit')):return 'Trades'
 	if label.startswith(('Range','Bullish price stretch','Bearish price stretch','Strong long trend','Strong short trend','Universal peak','Universal trough','Outside range zone')):return 'Zones'
 	return 'Indicators'
 

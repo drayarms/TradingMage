@@ -13,8 +13,8 @@ class StrategyPortfolio:
 		from heikin_ashi_filter import HeikinAshiRuns
 		self.heikin_ashi_runs=HeikinAshiRuns({},settings.heikin_ashi_filter_candles)
 		self.bt,self.settings,self.base=bt,settings,base
-		self.books={'cross':cross_state,'range':SimState(),'post_stretch_range':SimState()}
-		self.enabled={'cross':settings.cross_strategy_enabled,'range':settings.range_strategy_enabled,'post_stretch_range':settings.range_strategy_enabled}
+		self.books={'cross':cross_state,'range':SimState(),'range_zone_2':SimState()}
+		self.enabled={'cross':settings.cross_strategy_enabled,'range':settings.range_strategy_enabled,'range_zone_2':settings.range_zone_2_strategy_enabled}
 		self.prices=cross_state.last_price_by_ticker
 		# Price dictionaries are immutable within a run. Build UTC indexes once so
 		# Eastern signal arrivals never scan a complete per-ticker minute history.
@@ -44,7 +44,7 @@ class StrategyPortfolio:
 		self.rows={t:f.to_dict('records') for t,f in frames.items()}
 		self.times={t:pd.DatetimeIndex(f.completed_at).asi8 for t,f in frames.items() if not f.empty}
 		self.strategy_reports={owner:dict(enabled=enabled,overall_pnl_history=[]) for owner,enabled in self.enabled.items()}
-		self.direction_reports={name:dict(overall_pnl_history=[]) for name in ('golden_cross','death_cross','range_long','range_short','post_stretch_range_long','post_stretch_range_short')}
+		self.direction_reports={name:dict(overall_pnl_history=[]) for name in ('golden_cross','death_cross','range_long','range_short','range_zone_2_long','range_zone_2_short')}
 		self.realized_directions=dict.fromkeys(self.direction_reports,0.)
 		self.limit_orders=ExtendedLimitOrders(self)
 		for owner,book in self.books.items():
@@ -182,7 +182,7 @@ class StrategyPortfolio:
 		if owner!='cross':
 			index,_=self.context(ticker,event['received_dt']);last=self.last_range_entry.get((ticker,side))
 			if last is not None and (index is None or index-last<2): return False
-		if owner=='post_stretch_range':
+		if owner=='range_zone_2':
 			_,row=self.context(ticker,event['received_dt'])
 			if row is None or post_stretch_entry_side(event.get('_execution_fill_price',event.get('price',float('nan'))),row)!=side:return False
 		if owner=='cross' and self.cross_entry_spacing_reason(ticker,side,event['received_dt']): return False
@@ -301,20 +301,7 @@ class StrategyPortfolio:
 		return sum(book.positions[ticker].num_shares*price for owner,book in self.books.items() if owner!='cross' and self.active(owner) and ticker in book.positions and (side is None or book.positions[ticker].side==side))
 
 	def process_range(self,ticker,when,entries=False):
-		if entries and self.active('post_stretch_range'):
-			_,row=self.context(ticker,when)
-			if row is not None:
-				try:
-					quote=self.bt._get_simulated_quote(self.books['post_stretch_range'],self.range_event(ticker,when))
-					side=post_stretch_entry_side(float(quote['market']),row)
-					price=self.bt._get_execution_price(quote,'buy' if side=='long' else 'sell') if side else None
-				except ValueError:side=None;price=None
-				if side and post_stretch_entry_side(price,row)==side:
-					self.process_range_book('post_stretch_range',ticker,when,True)
-					return
-		if entries:self.process_range_book('range',ticker,when,True)
-		else:
-			for owner in ('post_stretch_range','range'):self.process_range_book(owner,ticker,when,False)
+		self.process_range_book('range',ticker,when,entries)
 
 	def process_range_book(self,owner,ticker,when,entries=False):
 		if not self.active(owner): return
@@ -331,29 +318,30 @@ class StrategyPortfolio:
 		if not entries:
 			cross='golden_cross' if position.side=='long' else 'death_cross'
 			native_cross=bool(row.get(cross,False)) and pd.Timestamp(row['completed_at'])==pd.Timestamp(when) and (position.entry_time is None or pd.Timestamp(position.entry_time)<pd.Timestamp(when))
-			reason='range_4h_'+cross if native_cross else range_exit_reason(position.side,market,self.rows[ticker],index,projection_candles=3 if owner=='post_stretch_range' else 1,proximity_atr_multiple=self.settings.bollinger_proximity_atr_multiple)
+			reason='range_4h_'+cross if native_cross and owner!='range' else range_exit_reason(position.side,market,self.rows[ticker],index,projection_candles=3 if owner=='range_zone_2' else getattr(self.settings,'range_bollinger_projection_candles',1),proximity_atr_multiple=self.settings.bollinger_proximity_atr_multiple)
 			if reason is None:
-				enabled=self.settings.exit_range_near_fast_ma_after_heikin_ashi_streak if owner=='range' else self.settings.exit_range_stretch_near_fast_ma_after_heikin_ashi_streak
+				enabled=self.settings.exit_range_near_fast_ma_after_heikin_ashi_streak if owner=='range' else self.settings.exit_range_zone_2_near_fast_ma_after_heikin_ashi_streak
 				previous=self.last_heikin_ashi_entry.get((owner,ticker,position.side))
 				if enabled and previous and previous[1] is position and self.heikin_ashi_runs.streak_ended_since(ticker,position.side,previous[0],when):
 					reason=fast_average_streak_exit_reason(position.side,market,row,self.settings.fast_ma_proximity_atr_multiple)
-			if reason and owner=='post_stretch_range':reason='post_stretch_'+reason
+			if reason and owner=='range_zone_2':reason='post_stretch_'+reason
 			if reason:
 				if self.bt._close_position(book,dict(event,exit_reason=reason)):
 					book.last_exit_time_by_ticker[ticker]=when
 					book.trade_events[-1]['exit_reason']=reason
 				self.sync(owner)
 			return
-		side=post_stretch_entry_side(market,row) if owner=='post_stretch_range' else range_entry_side(market,row,self.settings.range_min_bollinger_gap_to_peak_since_turning_point_ratio,self.settings.bollinger_proximity_atr_multiple)
+		side=post_stretch_entry_side(market,row) if owner=='range_zone_2' else range_entry_side(market,row,proximity_atr_multiple=self.settings.bollinger_proximity_atr_multiple,previous=self.rows[ticker][index-2] if index>=2 else None,projection_candles=getattr(self.settings,'range_bollinger_projection_candles',1))
 		if side is None: return
 		last=self.last_range_entry.get((ticker,side))
 		if last is not None and index-last<2: return
 		reason=None
 
 		price=self.bt._get_execution_price(quote,'buy' if side=='long' else 'sell')
-		if owner=='post_stretch_range' and post_stretch_entry_side(price,row)!=side:return
+		if owner=='range_zone_2' and post_stretch_entry_side(price,row)!=side:return
 		event['price']=price
-		trigger='post_stretch_range_fast_average' if owner=='post_stretch_range' else 'range_band_proximity'
+		event['_decision_price']=market
+		trigger='range_zone_2_fast_average' if owner=='range_zone_2' else 'range_band_proximity'
 		fraction=range_entry_fraction(price,float(row['atr']),self.settings)
 		exposure=self.range_exposure(ticker,price,side)
 		amount=min(self.base*fraction,max(0.,self.base*self.settings.max_exposure_multiple-exposure))
