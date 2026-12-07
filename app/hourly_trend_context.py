@@ -20,4 +20,8 @@ def build_hourly_trends(raw_frames,settings,options=None):
 			trend_cloud_fast_ma_band_gap_fraction=options.trend_cloud_fast_ma_band_gap_fraction,
 			trend_heikin_ashi_streak_min_candles=options.trend_heikin_ashi_streak_min_candles,
 			trend_heikin_ashi_streak_max_ma_gap_atr_multiple=options.trend_heikin_ashi_streak_max_ma_gap_atr_multiple)
+		from universal_plot_zones import annotate_universal_zones
+		from lower_gradient_trends import annotate_lower_gradient_trends
+		f=annotate_universal_zones(result[ticker],options.universal_zone_gradient_candles,points,options.universal_zone_min_fast_ma_change_atr_multiple,options.universal_zone_min_bollinger_gap_expansion_multiple,options.universal_zone_min_batch_atr_multiple,outside_range_settings=settings)
+		result[ticker]=annotate_lower_gradient_trends(f,points,settings)
 	return result

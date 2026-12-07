@@ -87,10 +87,10 @@ def _annotate_normal_market_conditions(frame, stretch_multiple, gap_similarity_r
 				(row.low<lower or previous.low<previous.bollinger_lower)) or (
 				row.close>row.open and previous.close>previous.open and
 				(row.high>upper or previous.high>previous.bollinger_upper))
-		ranging=ready and width_valid and not cling
+		ranging=ready and width_valid
 		bullish=lower_cusp and ready and gap>=min_stretch_gap_atr_multiple*atr and slow<upper and row.close>=(upper+lower)/2+stretch_multiple*atr
 		bearish=upper_cusp and ready and gap>=min_stretch_gap_atr_multiple*atr and slow>lower and row.close<=(upper+lower)/2-stretch_multiple*atr
-		ranging=ranging and not (bullish or bearish)
+		ranging=bool(ranging) # Extreme stretches no longer exclude normal ranges.
 		if native_settings is not None and hasattr(row,'outside_range_ha_color'):
 			from range_outside_zone import outside_range_condition,outside_range_continuation
 			context=row._asdict();context['ranging_market']=ranging

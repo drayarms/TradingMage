@@ -1,0 +1,126 @@
+import unittest
+from unittest.mock import patch
+from types import SimpleNamespace as NS
+from pathlib import Path
+import pandas as pd
+from range_z2_signals import annotate_range_z2,gradient_block_reason,entry_allowed
+from range_trend_settings import RangeTrendSettings
+from range_z2_portfolio import RangeZone2Policy
+
+
+def settings(**changes):
+ values=dict(block_range_z2_entry_on_3_gradient_rule=True,block_range_z2_entry_on_partial_3_gradient_rule=False,block_range_z2_entry_on_2_gradient_rule=False,min_gradient_multiplier_to_establish_full_3_gradient_trend=.5,range_z2_fast_ma_band_gap_fraction=.4,range_bollinger_projection_candles=1,bollinger_proximity_atr_multiple=.2)
+ values.update(changes);return NS(**values)
+
+def sample(colors,universal_long=(),universal_short=(),outside_long=(),outside_short=(),gaps=None):
+ n=len(colors);times=pd.date_range('2026-01-01',periods=n,freq='4h',tz='UTC')
+ return pd.DataFrame(dict(completed_at=times,fast_moving_average=[100+i for i in range(n)],bollinger_upper=[100+(gaps[i] if gaps else 10) for i in range(n)],bollinger_lower=[100]*n,outside_range_ha_color=colors,outside_range_ha_low=[95]*n,outside_range_ha_high=[120]*n,universal_trough=[i in universal_long for i in range(n)],universal_peak=[i in universal_short for i in range(n)],outside_bearish_range_zone=[i in outside_long for i in range(n)],outside_bullish_range_zone=[i in outside_short for i in range(n)]),index=times)
+
+def annotate(f,indices=(0,),confirmations=None):
+ pts=[dict(time=f.index[i],confirmed_at=f.iloc[(confirmations or {}).get(i,i)].completed_at) for i in indices]
+ with patch('range_z2_signals.annotate_outside_range_zones',return_value=f.copy()):return annotate_range_z2(f,pts,1.5)
+
+class Signals(unittest.TestCase):
+ def test_trigger_remains_armed_after_zone_and_doji_confirms(self):
+  f=sample([-1,-1,-1,0,1],universal_long=(1,))
+  out=annotate(f)
+  self.assertFalse(out.iloc[2].range_z2_confirmed)
+  self.assertTrue(out.iloc[3].range_z2_confirmed)
+  self.assertTrue(out.iloc[4].range_z2_confirmed)
+  self.assertEqual(out.iloc[4].range_z2_trigger_id,out.iloc[1].range_z2_trigger_id)
+ def test_opposite_trigger_cancels(self):
+  out=annotate(sample([-1,1,1,-1],universal_long=(0,),universal_short=(2,)))
+  self.assertEqual(out.iloc[-1].range_z2_side,'short')
+  self.assertTrue(out.iloc[-1].range_z2_confirmed)
+ def test_outside_trigger_uses_minimum_since_turning_point(self):
+  f=sample([-1]*4,outside_long=(1,2,3),gaps=[2,2.5,3,4])
+  out=annotate(f)
+  self.assertIsNone(out.iloc[1].range_z2_side)
+  self.assertEqual(out.iloc[2].range_z2_side,'long')
+ def test_previous_point_fallback_and_causality(self):
+  f=sample([-1]*7,universal_long=(2,));out=annotate(f,(0,5))
+  self.assertEqual(out.iloc[6].range_z2_gradient_reference_at,f.iloc[0].completed_at.isoformat())
+  self.assertEqual(out.iloc[4].range_z2_gradient_reference_at,f.iloc[0].completed_at.isoformat())
+  self.assertFalse(annotate(f,(5,)).iloc[-1].range_z2_gradient_reference_valid)
+  # Point 3 is unavailable until candle 6.
+  delayed=annotate(f,(0,3),{3:6})
+  self.assertEqual(delayed.iloc[5].range_z2_gradient_reference_at,f.iloc[0].completed_at.isoformat())
+  self.assertEqual(delayed.iloc[6].range_z2_gradient_reference_at,f.iloc[3].completed_at.isoformat())
+ def test_prefix_invariance(self):
+  f=sample([-1,-1,1,1,-1,0],universal_long=(1,),universal_short=(3,));full=annotate(f)
+  for n in range(1,len(f)+1):
+   prefix=annotate(f.iloc[:n]);self.assertEqual(prefix.range_z2_trigger_id.tolist(),full.range_z2_trigger_id.iloc[:n].tolist())
+
+class Guards(unittest.TestCase):
+ def row(self,a,b,c):return dict(range_z2_upper_gradient=a,range_z2_lower_gradient=b,range_z2_fast_gradient=c,range_z2_gradient_reference_valid=True)
+ def test_full_partial_and_two_for_both_sides(self):
+  for side,sign in [('long',-1),('short',1)]:
+   full=self.row(3*sign,4*sign,sign) if side=='long' else self.row(4*sign,3*sign,sign)
+   partial=self.row(sign,4*sign,sign) if side=='long' else self.row(4*sign,sign,sign)
+   two=self.row(0,-1,-1) if side=='long' else self.row(1,0,1)
+   self.assertEqual(gradient_block_reason(side,full,settings()),'range_z2_full_three_gradients')
+   self.assertEqual(gradient_block_reason(side,partial,settings()),'range_z2_full_three_gradients')
+   self.assertEqual(gradient_block_reason(side,partial,settings(block_range_z2_entry_on_3_gradient_rule=False,block_range_z2_entry_on_partial_3_gradient_rule=True)),'range_z2_partial_three_gradients')
+   self.assertEqual(gradient_block_reason(side,two,settings(block_range_z2_entry_on_2_gradient_rule=True)),'range_z2_two_gradients')
+ def test_equality_neither_full_nor_partial(self):
+  flags=settings(block_range_z2_entry_on_3_gradient_rule=False,block_range_z2_entry_on_partial_3_gradient_rule=True)
+  self.assertIsNone(gradient_block_reason('long',self.row(-2,-4,-1),flags))
+  self.assertIsNone(gradient_block_reason('short',self.row(4,2,1),flags))
+ def test_insufficient_history_only_blocks_when_guard_enabled(self):
+  self.assertEqual(gradient_block_reason('long',{},settings()),'range_z2_insufficient_gradient_history')
+  self.assertIsNone(gradient_block_reason('long',{},settings(block_range_z2_entry_on_3_gradient_rule=False)))
+ def test_first_entry_add_and_once_per_candle(self):
+  row=dict(self.row(1,-1,1),range_z2_trigger_id='long:trigger',range_z2_side='long',range_z2_confirmed=True,range_z2_ha_break=True,fast_moving_average=100,completed_at='2026-01-02T00:00Z',range_z2_ha_low=89,bollinger_lower=90,bollinger_upper=120,atr=2)
+  self.assertTrue(entry_allowed('long',99,row,{},False,settings()))
+  self.assertFalse(entry_allowed('long',101,row,{},False,settings()))
+  consumed=dict(consumed_trigger='long:trigger',return_ready=True,visit_id=1,last_fill_visit=0)
+  self.assertTrue(entry_allowed('long',99,row,consumed,False,settings()))
+  self.assertTrue(entry_allowed('long',99,row,consumed,True,settings()))
+  row['range_z2_ha_break']=False;self.assertFalse(entry_allowed('long',99,row,consumed,True,settings()))
+  row['range_z2_ha_break']=True;consumed['last_fill_candle']=pd.Timestamp(row['completed_at']).isoformat()
+  self.assertFalse(entry_allowed('long',99,row,consumed,True,settings()))
+ def test_options_and_grouped_command(self):
+  s=RangeTrendSettings();self.assertTrue(s.block_range_z2_entry_on_3_gradient_rule);self.assertEqual(s.min_gradient_multiplier_to_establish_full_3_gradient_trend,.5)
+  with self.assertRaises(ValueError):RangeTrendSettings(block_range_z2_entry_on_3_gradient_rule='true')
+  with self.assertRaises(ValueError):RangeTrendSettings(min_gradient_multiplier_to_establish_full_3_gradient_trend=-1)
+  command=(Path(__file__).resolve().parents[1]/'run_range_cross_test.sh').read_text()
+  self.assertIn('block_range_z2_entry_on_3_gradient_rule=true',command)
+  self.assertIn('universal_zone_min_batch_atr_multiple=0.9',command)
+
+class Portfolio(unittest.TestCase):
+ def test_real_portfolio_full_size_initial_and_add_once_per_candle(self):
+  from range_trend_portfolio import RangeTrendPortfolio
+  p=RangeTrendPortfolio.__new__(RangeTrendPortfolio);p.lower_streak_entry_blocked=lambda *a:False;when=pd.Timestamp('2026-01-02',tz='UTC')
+  row=dict(completed_at=when,range_z2_trigger_id='long:trigger',range_z2_side='long',range_z2_confirmed=True,range_z2_ha_break=True,range_z2_ha_low=89,bollinger_lower=90,bollinger_upper=120,atr=2,fast_moving_average=100,range_z2_fast_gradient=1,range_z2_lower_gradient=-1,range_z2_upper_gradient=1,range_z2_gradient_reference_valid=True)
+  book=NS(positions={},last_exit_time_by_ticker={},trade_events=[])
+  sizes=[]
+  def fill(b,e,side,qty):
+   sizes.append(round(qty*e['price'],6));b.positions['CRM']=NS(side=side);b.trade_events.append(dict(e));return True
+  p.active=lambda *a:True;p.context=lambda *a:(0,row);p.books={'range_zone_2':book};p.range_z2_states={};p.base=6600
+  p.range_event=lambda ticker,time:dict(ticker=ticker,received_dt=time)
+  market=[99.]
+  p.bt=NS(_get_simulated_quote=lambda *a:dict(market=market[0]),_get_execution_price=lambda *a:market[0],_execution_session_allowed=lambda *a:True,_open_or_add_position=fill)
+  p.settings=settings();p.settings.strategy_mode='both';p.limit_orders=NS(pending={},submit=lambda *a:False)
+  p.entry_zone_reason=lambda *a:None;p.precedence_allowed=lambda *a:True;p.sync=lambda *a:None
+  p.process_range_zone_2('CRM',when,True);p.process_range_zone_2('CRM',when,True)
+  self.assertEqual(sizes,[6600])
+  row['completed_at']=when+pd.Timedelta(hours=4)
+  p.process_range_zone_2('CRM',when+pd.Timedelta(hours=4),True)
+  self.assertEqual(sizes,[6600])
+  market[0]=90.1;p.process_range_zone_2('CRM',when+pd.Timedelta(hours=4,minutes=1),True)
+  market[0]=95;p.process_range_zone_2('CRM',when+pd.Timedelta(hours=4,minutes=2),True)
+  market[0]=90.1;p.process_range_zone_2('CRM',when+pd.Timedelta(hours=4,minutes=3),True)
+  self.assertEqual(sizes,[6600,6600])
+  row['completed_at']=when+pd.Timedelta(hours=8);row['range_z2_ha_break']=False
+  p.process_range_zone_2('CRM',when+pd.Timedelta(hours=8),True)
+  self.assertEqual(sizes,[6600,6600])
+ def test_exit_approach_is_not_blocked_by_entry_gradients(self):
+  p=RangeZone2Policy();p.range_z2_states={};when=pd.Timestamp('2026-01-02',tz='UTC')
+  row=dict(bollinger_upper=110,bollinger_lower=90,atr=2)
+  book=NS(positions={'CRM':NS(side='long',entry_time=when)},trade_events=[])
+  def close(b,e):b.trade_events.append(e);return True
+  p.active=lambda *a:True;p.context=lambda *a:(0,row);p.books={'range_zone_2':book};p.rows={'CRM':[row]};p.settings=NS(bollinger_proximity_atr_multiple=.2);p.range_event=lambda *a:dict(ticker='CRM',received_dt=when);p.bt=NS(_get_simulated_quote=lambda *a:dict(market=109.8),_close_position=close);p.sync=lambda *a:None
+  p.process_range_zone_2('CRM',when)
+  self.assertEqual(book.trade_events[-1]['exit_reason'],'range_zone_2_range_upper_band')
+
+if __name__=='__main__':unittest.main()

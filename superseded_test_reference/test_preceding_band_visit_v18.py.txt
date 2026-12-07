@@ -1,0 +1,50 @@
+import unittest
+import json
+from types import SimpleNamespace as NS
+import pandas as pd
+import test_zone2_cycles_v17 as prior_tests
+from range_z2_signals import entry_allowed
+from range_trend_portfolio import RangeTrendPortfolio
+from range_trend_settings import RangeTrendSettings
+
+class V18(unittest.TestCase):
+ def test_first_second_entries_fill_third_opposite_band_excursion_is_blocked(self):
+  for side,own,away,opposite,fast in [('short',109.9,105.,90.1,103.),('long',90.1,95.,109.9,97.)]:
+   p=RangeTrendPortfolio.__new__(RangeTrendPortfolio);p.lower_streak_entry_blocked=lambda *a:False;p.settings=RangeTrendSettings(strategy_mode='both')
+   start=pd.Timestamp('2026-01-02',tz='UTC')
+   row=dict(completed_at=start,range_z2_side=side,range_z2_trigger_id=side+':cycle',range_z2_confirmed=True,range_z2_ha_break=True,fast_moving_average=fast,bollinger_lower=90.,bollinger_upper=110.,atr=2.,range_z2_gradient_reference_valid=True,range_z2_upper_gradient=1.,range_z2_lower_gradient=-1.,range_z2_fast_gradient=0.)
+   market=[own];fills=[];book=NS(positions={},trade_events=[],last_exit_time_by_ticker={})
+   def fill(b,e,s,qty):
+    fills.append(dict(e));b.positions['CRM']=NS(side=s);b.trade_events.append(dict(e));return True
+   p.books={'range_zone_2':book};p.active=lambda *a:True;p.context=lambda *a:(2,row);p.rows={'CRM':[row.copy(),row.copy(),row]};p.range_z2_states={};p.base=6600
+   p.range_event=lambda ticker,t:dict(ticker=ticker,received_dt=t)
+   p.bt=NS(_get_simulated_quote=lambda *a:dict(market=market[0]),_get_execution_price=lambda *a:market[0],_execution_session_allowed=lambda *a:True,_open_or_add_position=fill)
+   p.limit_orders=NS(pending={},submit=lambda *a:False);p.entry_zone_reason=lambda *a:None;p.precedence_allowed=lambda *a:True;p.sync=lambda *a:None
+   def tick(value,bar):
+    market[0]=value;row['completed_at']=start+pd.Timedelta(hours=4*bar);p.process_range_zone_2('CRM',row['completed_at'],True)
+   tick(own,0);self.assertEqual(len(fills),1)
+   tick(away,1);tick(own,1);self.assertEqual(len(fills),2)
+   tick(away,2);tick(opposite,2);tick(away,2);tick(own,2)
+   self.assertEqual(len(fills),2)
+   # Repeated observations and a later return in the same confirmation candle cannot bypass it.
+   tick(own,2);tick(away,2);tick(own,2);self.assertEqual(len(fills),2)
+   # A new, clean excursion on a fresh confirmation candle is eligible in the SAME cycle.
+   tick(away,3);tick(own,3);self.assertEqual(len(fills),3)
+ def test_pending_fill_recheck_and_serialized_state_preserve_veto(self):
+  fixture=prior_tests.Visits();p=fixture.policy('short');fixture.row['fast_moving_average']=103.
+  t=pd.Timestamp('2026-01-02',tz='UTC');state=p.observe_range_z2('CRM',t,109.9);state['consumed_trigger']=fixture.row['range_z2_trigger_id']
+  p.observe_range_z2('CRM',t,105.);p.observe_range_z2('CRM',t,90.1);p.observe_range_z2('CRM',t,109.9)
+  p.range_z2_states=json.loads(json.dumps(p.range_z2_states));state=p.range_z2_states['CRM']
+  p.observe_range_z2('CRM',t,109.9)
+  self.assertFalse(entry_allowed('short',109.9,fixture.row,state,True,p.settings))
+  self.assertTrue(state['opposite_visited'])
+ def test_projected_opposite_visit_also_blocks(self):
+  fixture=prior_tests.Visits();p=fixture.policy('short');fixture.row['fast_moving_average']=103.
+  # Current lower=90; projected lower=94 from lower[t-2]=82.
+  p.rows['CRM'][0]['bollinger_lower']=82.
+  t=pd.Timestamp('2026-01-02',tz='UTC');state=p.observe_range_z2('CRM',t,109.9);state['consumed_trigger']=fixture.row['range_z2_trigger_id']
+  p.observe_range_z2('CRM',t,95.);p.observe_range_z2('CRM',t,94.1);p.observe_range_z2('CRM',t,109.9)
+  self.assertTrue(state['opposite_visited'])
+  self.assertFalse(entry_allowed('short',109.9,fixture.row,state,True,p.settings))
+
+if __name__=='__main__':unittest.main()

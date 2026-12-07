@@ -1,9 +1,9 @@
-"""Causal Zone 2 triggers, completed-HA confirmation and turning-point gradients."""
+"""Anchor Zone 2: ordered universal/outside-zone events and causal gradients."""
 import math
 import pandas as pd
 from range_outside_zone import annotate_outside_range_zones
 
-FIELDS=('range_z2_side','range_z2_trigger_id','range_z2_confirmed','range_z2_ha_break','range_z2_ha_low','range_z2_ha_high','range_z2_fast_gradient','range_z2_upper_gradient','range_z2_lower_gradient','range_z2_gradient_reference_at','range_z2_gradient_reference_valid')
+FIELDS=('range_z2_side','range_z2_trigger_id','range_z2_confirmed','range_z2_ha_break','range_z2_ha_low','range_z2_ha_high','range_z2_fast_gradient','range_z2_upper_gradient','range_z2_lower_gradient','range_z2_gradient_reference_at','range_z2_gradient_reference_valid','range_z2_favorable_long_break','range_z2_favorable_short_break','range_z2_bottom_wickless_green','range_z2_top_wickless_red')
 def finite(*values):return all(v is not None and math.isfinite(v) for v in values)
 
 def annotate_range_z2(frame,points,expansion_multiple=1.5,settings=None):
@@ -11,50 +11,36 @@ def annotate_range_z2(frame,points,expansion_multiple=1.5,settings=None):
     rows=f.to_dict('records');events=[]
     for p in points:
         if pd.Timestamp(p['time']) in f.index:
-            i=f.index.get_loc(pd.Timestamp(p['time']));confirmed=pd.Timestamp(p['confirmed_at'])
-            if pd.Timestamp(rows[i]['completed_at'])<=confirmed:events.append((confirmed.value,i))
-    events.sort();cursor=0;references=[];side=None;trigger=None;confirmed=False;previous_color=None
-    previous_outside={'long':False,'short':False}
-    previous_sources={k:False for k in ('long_universal','short_universal','long_outside','short_outside')};output=[]
+            j=f.index.get_loc(pd.Timestamp(p['time']))
+            if pd.Timestamp(rows[j]['completed_at'])<=pd.Timestamp(p['confirmed_at']):events.append((pd.Timestamp(p['confirmed_at']).value,j))
+    events.sort();cursor=0;turn=None;last_universal=None;side=trigger=None;previous_color=None
+    previous_zones={k:False for k in ('universal_peak','universal_trough','outside_bullish_range_zone','outside_bearish_range_zone')}
+    outside_start={'short':None,'long':None};output=[]
     for i,row in enumerate(rows):
-        while cursor<len(events) and events[cursor][0]<=pd.Timestamp(row['completed_at']).value:
-            ref=events[cursor][1]
-            if not references or references[-1]!=ref:references.append(ref)
-            cursor+=1
-        ref=references[-1] if references else None
-        gap=row.get('bollinger_upper',float('nan'))-row.get('bollinger_lower',float('nan'))
-        widths=[r.get('bollinger_upper',float('nan'))-r.get('bollinger_lower',float('nan')) for r in rows[ref:i+1]] if ref is not None else []
-        valid_widths=[g for g in widths if finite(g) and g>0]
-        expanded=bool(valid_widths and finite(gap) and gap>=expansion_multiple*min(valid_widths))
-        sources=dict(long_universal=bool(row.get('universal_trough',False)),short_universal=bool(row.get('universal_peak',False)),long_outside=bool(row.get('outside_bearish_range_zone',False) and expanded),short_outside=bool(row.get('outside_bullish_range_zone',False) and expanded))
-        starts={direction:any(sources[direction+'_'+kind] and not previous_sources[direction+'_'+kind] for kind in ('universal','outside')) for direction in ('long','short')}
-        outside_now={'long':bool(row.get('outside_bearish_range_zone',False)),'short':bool(row.get('outside_bullish_range_zone',False))}
-        outside_starts={k:outside_now[k] and not previous_outside[k] for k in outside_now}
-        universal_starts={k:sources[k+'_universal'] and not previous_sources[k+'_universal'] for k in ('long','short')}
-        # Any new universal zone resets the old cycle. Same-direction outside
-        # zones preserve it; opposite outside zones invalidate it even without expansion.
-        if universal_starts['long'] and universal_starts['short']:side=trigger=None;confirmed=False
-        elif universal_starts['long'] or universal_starts['short']:
-            side='long' if universal_starts['long'] else 'short';trigger=side+':'+pd.Timestamp(row['completed_at']).isoformat();confirmed=False
-        else:
-            if side and outside_starts['short' if side=='long' else 'long']:side=trigger=None;confirmed=False
-            if side is None:
-                if starts['long'] and not starts['short']:side='long'
-                elif starts['short'] and not starts['long']:side='short'
-                if side:trigger=side+':'+pd.Timestamp(row['completed_at']).isoformat();confirmed=False
-        previous_outside=outside_now
-        color=row.get('outside_range_ha_color');opposing=-1 if side=='long' else 1
-        broken=bool(side and previous_color==opposing and color in (-1,0,1) and color!=opposing)
-        if broken:confirmed=True
-        gradient_ref=ref
-        if gradient_ref is not None and i-gradient_ref<2:gradient_ref=references[-2] if len(references)>=2 else None
-        valid_reference=gradient_ref is not None and i-gradient_ref>=2
+        while cursor<len(events) and events[cursor][0]<=pd.Timestamp(row['completed_at']).value:turn=events[cursor][1];cursor+=1
+        starts={k:bool(row.get(k,False)) and not previous_zones[k] for k in previous_zones}
+        for direction,k in [('short','outside_bullish_range_zone'),('long','outside_bearish_range_zone')]:
+            if starts[k]:outside_start[direction]=i
+        if starts['universal_peak'] or starts['universal_trough']:
+            side=trigger=None
+            if starts['universal_peak'] != starts['universal_trough']:
+                candidate='short' if starts['universal_peak'] else 'long';origin=outside_start[candidate]
+                # Equal candles are allowed at either boundary, but this is a
+                # new universal-zone start after a distinct prior universal event.
+                if last_universal is not None and origin is not None and last_universal<=origin<=i:
+                    side=candidate;trigger=side+':'+pd.Timestamp(row['completed_at']).isoformat()
+            last_universal=i
+        valid=[]
+        if turn is not None:
+            valid=[j for j in range(turn,i+1) if finite(rows[j].get('bollinger_upper'),rows[j].get('bollinger_lower')) and rows[j]['bollinger_upper']>rows[j]['bollinger_lower']]
+        ref=min(valid,key=lambda j:rows[j]['bollinger_upper']-rows[j]['bollinger_lower']) if valid else None
         grads={}
-        for short,field in (('fast','fast_moving_average'),('upper','bollinger_upper'),('lower','bollinger_lower')):
-            a=row.get(field);b=rows[gradient_ref].get(field) if valid_reference else None
+        for short,field in [('fast','fast_moving_average'),('upper','bollinger_upper'),('lower','bollinger_lower')]:
+            a=row.get(field);b=rows[ref].get(field) if ref is not None else None
             grads[short]=a-b if finite(a,b) else float('nan')
-        output.append(dict(range_z2_side=side,range_z2_trigger_id=trigger,range_z2_confirmed=confirmed,range_z2_ha_break=broken,range_z2_ha_low=row.get('outside_range_ha_low'),range_z2_ha_high=row.get('outside_range_ha_high'),range_z2_fast_gradient=grads['fast'],range_z2_upper_gradient=grads['upper'],range_z2_lower_gradient=grads['lower'],range_z2_gradient_reference_at=pd.Timestamp(rows[gradient_ref]['completed_at']).isoformat() if valid_reference else None,range_z2_gradient_reference_valid=valid_reference))
-        previous_sources=sources;previous_color=color
+        color=row.get('outside_range_ha_color');green=bool(color==1 and row.get('outside_range_green_wickless_count',0)>0);red=bool(color==-1 and row.get('outside_range_red_wickless_count',0)>0)
+        output.append(dict(range_z2_side=side,range_z2_trigger_id=trigger,range_z2_confirmed=bool(trigger),range_z2_ha_break=bool(previous_color in (-1,1) and color in (-1,0,1) and color!=previous_color),range_z2_ha_low=row.get('outside_range_ha_low'),range_z2_ha_high=row.get('outside_range_ha_high'),range_z2_fast_gradient=grads['fast'],range_z2_upper_gradient=grads['upper'],range_z2_lower_gradient=grads['lower'],range_z2_gradient_reference_at=pd.Timestamp(rows[ref]['completed_at']).isoformat() if ref is not None else None,range_z2_gradient_reference_valid=bool(ref is not None and i>ref),range_z2_favorable_long_break=bool(previous_color==1 and color in (-1,0)),range_z2_favorable_short_break=bool(previous_color==-1 and color in (0,1)),range_z2_bottom_wickless_green=green,range_z2_top_wickless_red=red))
+        previous_color=color;previous_zones={k:bool(row.get(k,False)) for k in previous_zones}
     for field in FIELDS:f[field]=[r[field] for r in output]
     return f
 
@@ -66,27 +52,24 @@ def gradient_block_reason(side,row,settings):
     m=settings.min_gradient_multiplier_to_establish_full_3_gradient_trend
     if side=='long':all_three=a<0 and b<0 and c<0;dominant,other=abs(a),abs(b);two=b<0 and c<0 and a>=0
     else:all_three=a>0 and b>0 and c>0;dominant,other=abs(b),abs(a);two=a>0 and c>0 and b<=0
-    if flags[0] and all_three and dominant>m*other:return 'range_z2_full_three_gradients'
+    if flags[0] and all_three:return 'range_z2_full_three_gradients'
     if flags[1] and all_three and dominant<m*other:return 'range_z2_partial_three_gradients'
     if flags[2] and two:return 'range_z2_two_gradients'
     return None
 
 def entry_allowed(side,price,row,state,adding,settings):
     trigger=row.get('range_z2_trigger_id')
-    if not trigger or row.get('range_z2_side')!=side or not row.get('range_z2_confirmed'):return False
-    fast=row.get('fast_moving_average')
-    if not finite(price,fast) or price<=0 or not (price<fast if side=='long' else price>fast):return False
+    if not trigger or row.get('range_z2_side')!=side or state.get('consumed_trigger')==trigger:return False
+    if row.get('range_z2_top_wickless_red' if side=='long' else 'range_z2_bottom_wickless_green',False):return False
+    fast,upper,lower=(row.get(k) for k in ('fast_moving_average','bollinger_upper','bollinger_lower'))
+    if not finite(price,fast,upper,lower) or price<=0 or upper<=lower:return False
     if gradient_block_reason(side,row,settings):return False
-    candle=pd.Timestamp(row['completed_at']).isoformat()
-    if state.get('last_fill_candle')==candle:return False
-    upper,lower=row.get('bollinger_upper'),row.get('bollinger_lower')
-    if not finite(upper,lower) or upper<=lower:return False
-    fraction=getattr(settings,'range_z2_fast_ma_band_gap_fraction',.4)
-    if side=='long' and fast>lower+fraction*(upper-lower):return False
-    if side=='short' and fast<upper-fraction*(upper-lower):return False
-    repeat=state.get('consumed_trigger')==trigger
-    if repeat:
-        if state.get('opposite_veto_candle')==candle:return False
-        if not row.get('range_z2_ha_break') or not state.get('return_ready') or state.get('opposite_visited'):return False
-        if state.get('visit_id')==state.get('last_fill_visit'):return False
-    return True
+    fraction=getattr(getattr(settings,'range_zone_options',None),'trend_cloud_fast_ma_band_gap_fraction',.4)
+    return (price<fast or fast<=lower+fraction*(upper-lower)) if side=='long' else (price>fast or fast>=upper-fraction*(upper-lower))
+
+def streak_gradient_exit(side,row,entry_time=None):
+    if not row.get('range_z2_favorable_'+side+'_break',False):return None
+    if entry_time is not None and pd.Timestamp(row['completed_at'])<=pd.Timestamp(entry_time):return None
+    grads=[row.get('range_z2_'+k+'_gradient') for k in ('upper','lower','fast')]
+    if row.get('range_z2_gradient_reference_valid') and finite(*grads) and all(v<0 if side=='long' else v>0 for v in grads):return 'favorable_streak_end_adverse_gradients'
+    return None

@@ -1,0 +1,88 @@
+import unittest
+from types import SimpleNamespace as NS
+from pathlib import Path
+import pandas as pd
+from test_zone2_revamp_v16 import sample,annotate,settings
+from range_z2_signals import entry_allowed
+from range_z2_portfolio import RangeZone2Policy
+from range_trend_settings import RangeTrendSettings
+
+class Cycles(unittest.TestCase):
+ def test_same_outside_preserves_and_opposite_invalidates_without_gap_expansion(self):
+  for side in ('long','short'):
+   kw=dict(universal_long=(1,),outside_long=(3,),outside_short=(5,)) if side=='long' else dict(universal_short=(1,),outside_short=(3,),outside_long=(5,))
+   f=sample([-1,-1,0,-1,0,1,0],**kw);out=annotate(f)
+   self.assertEqual(out.iloc[3].range_z2_trigger_id,out.iloc[1].range_z2_trigger_id)
+   self.assertIsNone(out.iloc[5].range_z2_trigger_id)
+ def test_new_same_side_universal_restarts_cycle(self):
+  f=sample([-1,-1,0,-1,0],universal_long=(1,3));out=annotate(f)
+  self.assertNotEqual(out.iloc[1].range_z2_trigger_id,out.iloc[3].range_z2_trigger_id)
+
+class Visits(unittest.TestCase):
+ def policy(self,side):
+  p=RangeZone2Policy();p.range_z2_states={};p.settings=RangeTrendSettings()
+  self.row=dict(completed_at='2026-01-02T00:00Z',range_z2_side=side,range_z2_trigger_id=side+':cycle',range_z2_confirmed=True,range_z2_ha_break=True,bollinger_lower=90.,bollinger_upper=110.,atr=2.,fast_moving_average=91. if side=='long' else 109.,range_z2_gradient_reference_valid=True,range_z2_upper_gradient=1.,range_z2_lower_gradient=-1.,range_z2_fast_gradient=0.)
+  p.context=lambda *a:(2,self.row);p.rows={'CRM':[self.row.copy(),self.row.copy(),self.row]}
+  return p
+ def test_revisit_both_sides_and_opposite_visit_only_invalidates_current_case(self):
+  for side,own,away,other in [('long',90.1,95.,109.9),('short',109.9,105.,90.1)]:
+   p=self.policy(side);t=pd.Timestamp('2026-01-02',tz='UTC')
+   state=p.observe_range_z2('CRM',t,own);state['consumed_trigger']=self.row['range_z2_trigger_id']
+   self.assertFalse(state.get('return_ready',False))
+   p.observe_range_z2('CRM',t,away);p.observe_range_z2('CRM',t,other)
+   self.assertTrue(state['opposite_visited'])
+   self.assertFalse(entry_allowed(side,away,self.row,state,True,p.settings))
+   p.observe_range_z2('CRM',t,own)
+   self.assertTrue(state['opposite_visited']);self.assertTrue(state['return_ready'])
+   self.assertFalse(entry_allowed(side,own,self.row,state,True,p.settings))
+   # The blocked return becomes the reference for the NEXT clean excursion.
+   self.row['completed_at']='2026-01-02T04:00Z'
+   p.observe_range_z2('CRM',t,away);p.observe_range_z2('CRM',t,own)
+   self.assertFalse(state['opposite_visited'])
+   self.assertTrue(entry_allowed(side,own,self.row,state,True,p.settings))
+   p.range_z2_filled('CRM',dict(received_dt=t,_range_z2_trigger=self.row['range_z2_trigger_id'],_range_z2_candle=self.row['completed_at']))
+   self.assertFalse(entry_allowed(side,own,self.row,state,True,p.settings))
+ def test_fast_band_fraction_applies_first_and_repeat_entries(self):
+  for side,price in [('long',99.),('short',101.)]:
+   p=self.policy(side);self.row['fast_moving_average']=100.
+   self.assertFalse(entry_allowed(side,price,self.row,{},False,p.settings))
+ def test_completed_return_remains_eligible_when_confirmation_price_moves_away(self):
+  p=self.policy('short');self.row['fast_moving_average']=103.
+  t=pd.Timestamp('2026-01-02',tz='UTC')
+  state=p.observe_range_z2('CRM',t,109.9);state['consumed_trigger']=self.row['range_z2_trigger_id']
+  p.observe_range_z2('CRM',t,105.);p.observe_range_z2('CRM',t,109.9);p.observe_range_z2('CRM',t,105.)
+  self.assertTrue(state['return_ready'])
+  self.assertTrue(entry_allowed('short',105.,self.row,state,True,p.settings))
+ def test_band_poke_no_longer_needed_for_repeat(self):
+  p=self.policy('long');self.row['range_z2_ha_low']=100.
+  state=dict(consumed_trigger=self.row['range_z2_trigger_id'],return_ready=True,opposite_visited=False,visit_id=2,last_fill_visit=1)
+  self.assertTrue(entry_allowed('long',90.1,self.row,state,True,p.settings))
+  self.row['range_z2_ha_break']=False
+  self.assertFalse(entry_allowed('long',90.1,self.row,state,True,p.settings))
+
+class Exits(unittest.TestCase):
+ def test_favorable_blocks_forced_and_ordinary_then_doji_releases(self):
+  for side,color in [('long',1),('short',-1)]:
+   for reason in ('range_zone_2_range_upper_band','range_position_outside_range_zone'):
+    p=RangeZone2Policy();p.settings=NS(block_range_z2_exit_on_favorable_trend=True)
+    pos=NS(side=side);p.books={'range_zone_2':NS(positions={'CRM':pos})};p.blocked_exit_intents={};p.limit_orders=NS(pending={},closed_exit_intents={})
+    ctx={'outside_range_ha_color':color};p.outside_exit_context=lambda *a:ctx
+    event=dict(ticker='CRM',received_dt=pd.Timestamp('2026-01-02',tz='UTC'),exit_reason=reason)
+    self.assertFalse(p.range_z2_exit_allowed(event))
+    self.assertEqual(p.blocked_exit_intents['range_zone_2','CRM'][0]['exit_reason'],reason)
+    ctx['outside_range_ha_color']=0;self.assertTrue(p.range_z2_exit_allowed(event))
+    p.settings.block_range_z2_exit_on_favorable_trend=False;ctx['outside_range_ha_color']=color
+    self.assertTrue(p.range_z2_exit_allowed(event))
+ def test_actual_portfolio_dispatch_does_not_bypass_forced_exit_blocker(self):
+  from range_trend_portfolio import RangeTrendPortfolio
+  p=RangeTrendPortfolio.__new__(RangeTrendPortfolio);p.range_z2_exit_allowed=lambda e:False
+  self.assertFalse(p.exit_allowed('range_zone_2',dict(exit_reason='range_position_outside_range_zone')))
+ def test_command_and_hidden_shading(self):
+  root=Path(__file__).resolve().parents[1];s=(root/'run_range_cross_test.sh').read_text()
+  self.assertIn('force_exit_range_zone_2_position_outside_range_zone=true',s)
+  self.assertIn('end=2026-07-16',s)
+  self.assertIn('block_range_z2_exit_on_favorable_trend=true',s)
+  self.assertIn('range_z2_fast_ma_band_gap_fraction=0.55',s)
+  self.assertNotIn("areas.append(('Range type 2'",(root/'app/chart_renderer.py').read_text())
+
+if __name__=='__main__':unittest.main()

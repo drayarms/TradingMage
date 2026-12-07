@@ -38,7 +38,7 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			if order['exit_order'] and position is not order['position']:self.finish(key,when,'cancelled_stale_position');continue
 			if not order['exit_order'] and owner=='range_zone_2':
 				_,row=self.p.context(ticker,when)
-				if row is None or row.get('range_z2_trigger_id')!=order['event'].get('_range_z2_trigger') or (order['event'].get('_range_z2_repeat') and pd.Timestamp(row['completed_at']).isoformat()!=order['event'].get('_range_z2_candle')):
+				if row is None or row.get('range_z2_trigger_id')!=order['event'].get('_range_z2_trigger'):
 					self.finish(key,when,'cancelled_range_z2_trigger_or_add_window_changed');continue
 			if not order['exit_order'] and owner in LOWER_OWNERS and not self.p.lower_pending_valid(owner,ticker,order['side'],when,order,bars):
 				self.finish(key,when,'cancelled_lower_timeframe_entry_no_longer_valid');continue
@@ -47,8 +47,10 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			if not order['exit_order'] and self.p.trend_entry_opposing_1h_trend(owner,ticker,order['side'],when):
 				self.finish(key,when,'cancelled_trend_opposing_1h_trend');continue
 			if not order['exit_order'] and owner.startswith('trend_'):
-				_,row=self.p.context(ticker,when)
-				if row is None or row.get(owner+'_reversal_id')!=order['event'].get('_trend_reversal_id'):
+				try:market=float(self.p.bt._get_simulated_quote(book,dict(order['event'],received_dt=when))['market'])
+				except (ValueError,KeyError,TypeError):continue
+				decision=self.p.anchor_trend_decision(owner,ticker,when,market)
+				if not decision or decision[1]!=order['event'].get('_trend_reversal_id'):
 					self.finish(key,when,'cancelled_reversal_window_ended');continue
 			if not order['exit_order'] and self.p.range_entry_opposing_trend(owner,ticker,order['side'],when):
 				self.finish(key,when,'cancelled_range_opposing_trend');continue
