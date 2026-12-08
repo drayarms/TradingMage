@@ -60,7 +60,7 @@ def gradient_block_reason(side,row,settings):
 def entry_allowed(side,price,row,state,adding,settings):
     trigger=row.get('range_z2_trigger_id')
     if not trigger or row.get('range_z2_side')!=side or state.get('consumed_trigger')==trigger:return False
-    if row.get('range_z2_top_wickless_red' if side=='long' else 'range_z2_bottom_wickless_green',False):return False
+    if getattr(settings,'block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi',True) and row.get('range_z2_top_wickless_red' if side=='long' else 'range_z2_bottom_wickless_green',False):return False
     fast,upper,lower=(row.get(k) for k in ('fast_moving_average','bollinger_upper','bollinger_lower'))
     if not finite(price,fast,upper,lower) or price<=0 or upper<=lower:return False
     if gradient_block_reason(side,row,settings):return False

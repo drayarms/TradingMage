@@ -4,6 +4,16 @@ bash ./run_local_endpoint.sh plot \
 	strategy_mode=both \
 	range_strategy_enabled=true \
 	range_zone_2_strategy_enabled=true \
+	block_range_entry_on_opposite_trend_wickless_heikin_ashi=true \
+	block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi=true \
+	block_trend_entry_on_opposite_trend_wickless_heikin_ashi=true \
+	enter_opposite_side_after_range_zone2_exit=true \
+	block_range_entry_on_inter_range_mature_streak=true \
+	block_range_zone2_entry_on_inter_range_mature_streak=true \
+	block_trend_entry_on_inter_range_mature_streak=true \
+	block_trend_exit_on_favorable_trend=true \
+	block_range_z2_exit_on_favorable_trend=true \
+	second_chance_range_z2_entry=true \
 	block_range_entry_on_lower_timeframe_opposite_streak=false \
 	block_range_z2_entry_on_lower_timeframe_opposite_streak=false \
 	force_range_exit_outside_lower_timeframe_bollinger=false \
@@ -16,7 +26,7 @@ bash ./run_local_endpoint.sh plot \
 	lower_timeframe_based_trend_strategy_enabled=false \
 	force_exit_range_position_outside_range_zone=true \
 	force_exit_range_zone_2_position_outside_range_zone=true \
-	force_exit_trend_position_outside_range_zone=false \
+	force_exit_trend_position_outside_range_zone=true \
 	block_range_entry_position_outside_range_zone=true \
 	block_range_zone_2_entry_position_outside_range_zone=false \
 	block_trend_entry_position_outside_range_zone=false \

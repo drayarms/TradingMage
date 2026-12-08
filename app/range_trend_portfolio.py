@@ -14,11 +14,13 @@ FORCED_TREND_EXIT_REASONS=frozenset({'range_lower_timeframe_bollinger_breach','r
 from outside_range_entry_exception import OutsideRangeEntryException
 from range_z2_portfolio import RangeZone2Policy
 
+from anchor_entry_guards import AnchorEntryGuards
+from range_z2_second_chance import SecondChanceRangeZ2Policy
 from anchor_trend_policy import AnchorTrendPolicy,attach_anchor_trend_streaks
 from lower_range_filters import LowerRangeFilters
 from lower_gradient_trends import LowerGradientTrendPolicy
 
-class RangeTrendPortfolio(AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
+class RangeTrendPortfolio(AnchorEntryGuards,SecondChanceRangeZ2Policy,AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
 	def __init__(self,bt,settings,state,frames,base):
 		from backtester import SimState
 		from cross_strategy_indicators import fast_moving_average_reversed
@@ -144,6 +146,7 @@ class RangeTrendPortfolio(AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrend
 			self.limit_orders.closed_exit_intents.pop(key,None)
 			return False
 		if owner=='range_zone_2':return self.range_z2_exit_allowed(event)
+		if owner in {'trend_long','trend_short'}:return self.favorable_anchor_exit_allowed(owner,event,'block_trend_exit_on_favorable_trend')
 		if event.get('exit_reason') in FORCED_TREND_EXIT_REASONS:return True
 		key=(owner,event['ticker']);pending=self.limit_orders.pending.get(key);closed=self.limit_orders.closed_exit_intents.get(key)
 		# Preserve a forced exit's reason and intent until it can execute.
@@ -193,7 +196,7 @@ class RangeTrendPortfolio(AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrend
 		i=times.searchsorted(pd.Timestamp(when),side='right')-1
 		return rows[i] if i>=0 else None
 	def outside_exit_owners(self,owner):
-		return ('trend_long','trend_short') if owner=='trend' or owner.startswith('trend_') else (owner,)
+		return ('trend_long','trend_short') if owner=='trend' else (owner,)
 	def position_closed(self,owner,ticker,when):
 		super().position_closed(owner,ticker,when)
 		self.adverse_exit_armed.discard((owner,ticker))
@@ -201,20 +204,18 @@ class RangeTrendPortfolio(AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrend
 		self.trend_band_visits.pop((owner,ticker),None)
 		if owner in LOWER_OWNERS:
 			state=self.lower_state(owner,ticker);state['first_price']=None;state['first_atr']=None
-		# An armed exit belongs to a strategy class, not an individual fill.
-		for member in self.outside_exit_owners(owner):
-			key=(ticker,'trend' if member.startswith('trend_') else member)
-			if not any(ticker in self.books[o].positions for o in self.outside_exit_owners(member)):
-				self.outside_exit_armed.pop(key,None)
+		# Trend directions own distinct intents, so one side cannot liquidate
+		# the other side's independent book or a later re-opened position.
+		self.outside_exit_armed.pop((ticker,owner),None)
 	def process_outside_range_exits(self,ticker,when):
-		# Normal ranges exit immediately on detection; other books keep their
-		# existing approach-to-FMA policy. Detection arms a persistent intent.
+		# Normal ranges and trends request exits on detection; Zone 2 keeps
+		# its FMA approach. Owner-specific HA blockers can defer execution.
 		# Arm every class before evaluating any member, independent of book order.
 		for owner,flags in OUTSIDE_RANGE_FLAGS.items():
 			position=self.books[owner].positions.get(ticker)
 			if self.active(owner) and position is not None and getattr(self.settings,flags[0]) and self.outside_range_condition(ticker,position.side,when) and not (owner=='range' and self.outside_exception_exempt(ticker,position.side,when)):
-				self.outside_exit_armed.setdefault((ticker,'trend' if owner.startswith('trend_') else owner),True)
-		# Normal-range outside-zone exits bypass FMA approach and HA checks.
+				self.outside_exit_armed.setdefault((ticker,owner),True)
+		# Normal-range outside-zone requests bypass FMA approach; its favorable HA blocker still applies.
 		owner='range';key=(owner,ticker);book=self.books[owner]
 		pending=self.limit_orders.pending.get(key)
 		if pending and not pending['exit_order'] and self.outside_range_entry_reason(owner,ticker,pending['side'],when):self.limit_orders.finish(key,when,'cancelled_position_outside_range_zone')
@@ -241,8 +242,20 @@ class RangeTrendPortfolio(AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrend
 			if pending and not pending['exit_order'] and self.outside_range_entry_reason(owner,ticker,pending['side'],when):
 				self.limit_orders.finish(key,when,'cancelled_position_outside_range_zone');pending=None
 			if position is None or not getattr(self.settings,flags[0]):continue
-			class_key=(ticker,'trend' if owner.startswith('trend_') else owner)
+			class_key=(ticker,owner)
 			if not self.outside_exit_armed.get(class_key):continue
+			if owner in {'trend_long','trend_short'}:
+				reason='trend_position_outside_range_zone'
+				closed=self.limit_orders.closed_exit_intents.get(key)
+				if pending and pending['exit_order'] and pending['event'].get('exit_reason')==reason:continue
+				if closed and closed[0].get('exit_reason')==reason:continue
+				if pending:self.limit_orders.finish(key,when,'superseded_by_'+reason)
+				self.limit_orders.closed_exit_intents.pop(key,None)
+				event=dict(self.range_event(ticker,when),exit_reason=reason)
+				if self.bt._close_position(book,event):
+					if book.trade_events:book.trade_events[-1]['exit_reason']=reason
+					self.sync(owner)
+				continue
 			context=self.outside_exit_context(ticker,when)
 			if context is None:continue
 			try:
@@ -319,9 +332,10 @@ class RangeTrendPortfolio(AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrend
 	def prepare_entry(self,owner,ticker,side,event):
 		if not self.active(owner) or not self.bt._execution_session_allowed(self.books[owner],event['received_dt']):return False
 		if (owner,ticker) in self.limit_orders.pending and not event.get('_limit_fill'):return False
-		if self.books[owner].last_exit_time_by_ticker.get(ticker)==event['received_dt']:return False
+		if self.books[owner].last_exit_time_by_ticker.get(ticker)==event['received_dt'] and not (owner=='range_zone_2' and (event.get('_range_z2_second_chance') or event.get('_range_z2_opposite'))):return False
 		own=self.books[owner].positions.get(ticker)
 		if own and own.side!=side:return False
+		if self.anchor_entry_block_reason(owner,ticker,side,event):return False
 		if self.lower_streak_entry_blocked(owner,ticker,side,event['received_dt']):return False
 		if owner=='range_zone_2':return self.prepare_range_z2_entry(ticker,side,event)
 		if owner in LOWER_OWNERS:return self.lower_entry_allowed(owner,ticker,side,event) and self.precedence_allowed(owner,ticker,event)
@@ -382,6 +396,7 @@ class RangeTrendPortfolio(AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrend
 		for event in book.trade_events[self.cursors[owner]:]:
 			position_side=event.get('position_side') or ('long' if event.get('side') in {'long','sell'} else 'short')
 			if owner=='range' and event.get('event_type')=='close' and event.get('exit_reason')=='range_position_outside_range_zone':self.record_outside_forced_fill(event['ticker'],position_side,event)
+			if owner=='range_zone_2' and event.get('event_type')=='close':self.record_range_z2_exit_fill(event['ticker'],position_side,event)
 			event.update(strategy_type='lower_timeframe_trend' if owner in LOWER_OWNERS else 'trend' if owner.startswith('trend_') else owner,position_side=position_side,is_virtual=not self.enabled[owner],strategy_direction=self.direction(owner,position_side))
 			if self.enabled[owner]:
 				self.aggregate.trade_events.append(event)

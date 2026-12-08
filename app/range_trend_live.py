@@ -116,8 +116,11 @@ class RangeTrendLive:
 			if data.get('last_exit'):book.last_exit_time_by_ticker[ticker]=pd.Timestamp(data['last_exit']).to_pydatetime()
 			if data.get('last_fill') and ticker in book.positions:p.last_heikin_ashi_entry[owner,ticker,book.positions[ticker].side]=(pd.Timestamp(data['last_fill']),book.positions[ticker])
 		for owner in saved.get('outside_exit_armed',[]):
-			if owner in ('range','range_zone_2','trend') and any(ticker in p.books[o].positions for o in p.outside_exit_owners(owner)):
-				p.outside_exit_armed[ticker,owner]='triggered' if owner in saved.get('outside_exit_triggered',[]) else True
+			members=('trend_long','trend_short') if owner=='trend' else (owner,)
+			for member in members:
+				if member not in {'range','range_zone_2','trend_long','trend_short'} or ticker not in p.books[member].positions:continue
+				if owner=='trend' and not p.outside_range_condition(ticker,p.books[member].positions[ticker].side,now):continue
+				p.outside_exit_armed[ticker,member]='triggered' if owner in saved.get('outside_exit_triggered',[]) else True
 		for owner in saved.get('adverse_exit_armed',[]):
 			if owner in p.books and ticker in p.books[owner].positions:p.adverse_exit_armed.add((owner,ticker))
 		if saved.get('outside_forced_exit_candidate'):p.outside_forced_exit_candidates[ticker]=saved['outside_forced_exit_candidate']

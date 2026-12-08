@@ -17,26 +17,15 @@ class RangeZone2Policy:
         return state
 
     def range_z2_exit_allowed(self,event):
-        owner='range_zone_2';ticker=event['ticker'];key=(owner,ticker)
-        position=self.books[owner].positions.get(ticker)
-        if position is None:return True
-        row=self.outside_exit_context(ticker,event['received_dt']) or {}
-        color=row.get('outside_range_ha_color')
-        if color in (-1,0,1) and color!=(1 if position.side=='long' else -1):return True
-        existing=self.blocked_exit_intents.get(key)
-        if existing is None or existing[1] is not position:
-            clean={k:v for k,v in event.items() if k not in {'_limit_fill','_execution_fill_price'}}
-            self.blocked_exit_intents[key]=(clean,position)
-        pending=self.limit_orders.pending.get(key)
-        if pending and pending['exit_order']:self.limit_orders.finish(key,event['received_dt'],'blocked_by_favorable_zone2_ha')
-        self.limit_orders.closed_exit_intents.pop(key,None)
-        return False
+        return self.favorable_anchor_exit_allowed('range_zone_2',event,'block_range_z2_exit_on_favorable_trend')
 
     def range_z2_filled(self,ticker,event):
         state=self.range_z2_states.setdefault(ticker,{})
         _,row=self.context(ticker,event['received_dt'])
         candle=pd.Timestamp(row['completed_at']).isoformat() if row is not None else event['_range_z2_candle']
         state.update(consumed_trigger=event['_range_z2_trigger'],last_fill_candle=candle)
+        if event.get('_range_z2_second_chance'):state['second_chance_used']=True
+        if event.get('_range_z2_opposite'):state['opposite_used']=True
 
     def prepare_range_z2_entry(self,ticker,side,event):
         index,row=self.context(ticker,event['received_dt'])
@@ -46,7 +35,11 @@ class RangeZone2Policy:
         if self.entry_zone_reason(side,ticker,event['received_dt'],'range_zone_2'):return False
         price=event.get('_decision_price',event.get('_execution_fill_price',event.get('price')))
         state=self.observe_range_z2(ticker,event['received_dt'],price)
-        if not entry_allowed(side,price,row,state,position is not None,self.settings):return False
+        if event.get('_range_z2_opposite'):
+            if not self.opposite_range_z2_ready(ticker,side,row,state,event['received_dt'],price):return False
+        elif event.get('_range_z2_second_chance'):
+            if not self.second_chance_range_z2_ready(ticker,side,row,state,event['received_dt']):return False
+        elif not entry_allowed(side,price,row,state,position is not None,self.settings):return False
         return self.precedence_allowed('range_zone_2',ticker,event)
 
     def process_range_zone_2(self,ticker,when,entries=False):
@@ -67,13 +60,25 @@ class RangeZone2Policy:
                 self.sync(owner)
             elif reason is None:self.process_adverse_exit(owner,ticker,when)
             return
-        side=row.get('range_z2_side');trigger=row.get('range_z2_trigger_id')
-        if side not in ('long','short') or not trigger:return
+        trigger=row.get('range_z2_trigger_id')
+        if not trigger:return
         state=self.range_z2_states.get(ticker,{})
-        if not entry_allowed(side,market,row,state,position is not None,self.settings):return
+        exited=state.get('second_chance_side')
+        opposite_side='long' if exited=='short' else 'short' if exited=='long' else None
+        opposite=bool(opposite_side and self.opposite_range_z2_ready(ticker,opposite_side,row,state,when,market))
+        retry_side=exited if exited in ('long','short') else row.get('range_z2_side')
+        second=bool(retry_side and self.second_chance_range_z2_ready(ticker,retry_side,row,state,when))
+        # Initial candles are mutually exclusive. If blockers have retained
+        # both signals across candles, use the newer qualifying signal.
+        if opposite and second and state.get('second_chance_candle')>state.get('opposite_candle'):opposite=False
+        if opposite:side=opposite_side;second=False
+        elif second:side=retry_side
+        else:
+            side=row.get('range_z2_side')
+            if side not in ('long','short') or not entry_allowed(side,market,row,state,position is not None,self.settings):return
         price=self.bt._get_execution_price(quote,'buy' if side=='long' else 'sell')
         if not math.isfinite(price) or price<=0:return
-        event.update(price=price,_decision_price=market,entry_trigger='range_z2_universal_sequence',_range_z2_trigger=trigger,_range_z2_candle=pd.Timestamp(row['completed_at']).isoformat())
+        event.update(price=price,_decision_price=market,entry_trigger='range_z2_opposite_after_exit' if opposite else 'range_z2_second_chance' if second else 'range_z2_universal_sequence',_range_z2_opposite=opposite,_range_z2_second_chance=second,_range_z2_trigger=trigger,_range_z2_candle=pd.Timestamp(row['completed_at']).isoformat())
         if not self.prepare_entry(owner,ticker,side,event):return
         if self.limit_orders.submit(owner,event,side,self.base/price):return
         if self.bt._open_or_add_position(book,event,side,self.base/price):

@@ -1,13 +1,54 @@
-# TradingMage V22 — anchor Zone 2 and trend strategy replacement
+# TradingMage V24 — anchor entry guards and Zone 2 opposite-side opportunities
 
 Copy the contents of `app/` into your existing TradingMage `app/`, replacing matching files, then restart. This cumulative patch requires the existing V8+ application; it is not standalone. Use the included command script. It preserves your latest base values except the two obsolete Zone 2 arguments described below.
+
+## New V24 entry switches
+
+All seven new arguments default to true and are true in the command:
+
+- `block_range_entry_on_opposite_trend_wickless_heikin_ashi`
+- `block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi`
+- `block_trend_entry_on_opposite_trend_wickless_heikin_ashi`
+- `enter_opposite_side_after_range_zone2_exit`
+- `block_range_entry_on_inter_range_mature_streak`
+- `block_range_zone2_entry_on_inter_range_mature_streak`
+- `block_trend_entry_on_inter_range_mature_streak`
+
+### Opposite wickless candle guards
+
+For the selected strategy class, block longs on the latest completed topped-wickless red 4h HA candle, and shorts on a bottom-wickless green candle. One candle suffices. Dojis and candles with the relevant wick do not trigger this guard. Zone 2's original primary-entry wickless prohibition is now governed by its new switch as well, so disabling that switch does not leave an unconditional duplicate guard behind.
+
+### Mature-streak guards
+
+- Block long when the latest HA is bottom-wickless green, its high is strictly below its corresponding upper band, current market price approaches that upper band (actual or projected), and the absolute price-to-upper-band distance is strictly less than price-to-fast-MA distance.
+- Block short when the latest HA is top-wickless red, its low is strictly above its corresponding lower band, price approaches that lower band (actual or projected), and price is strictly closer to that band than the fast MA.
+- Uses completed 4h anchor HA/indicators and current decision price, independent of plot selectors. Uses the existing proximity multiple and projection horizon. No additional native range-zone classification requirement is added to this predicate.
+- Both new guard families apply to initial entries, additions, outside-zone retries, same-side second chances, opposite-side opportunities and actual pending fills for normal range, Zone 2 and anchor trend strategy respectively. The separately named lower-timeframe cloud strategy is unchanged.
+
+### Earlier same-side second chance
+
+After an actual Zone 2 exit, use the first encountered completed top-wickless red HA for another short, or bottom-wickless green HA for another long. No Bollinger proximity/touch/projection is required anymore. The qualifying candle may complete at the exit fill, but cannot precede it. If optional guards block the fill, the signal stays armed until the next universal peak/trough start. One additional full-size same-side entry per universal cycle; only an actual fill consumes it. Zone 2 must be flat.
+
+### Opposite-side opportunity
+
+- After a Zone 2 short exit, permit one full-size long in the same universal cycle when the red HA streak ends, current price approaches or is projected to approach the lower band, and fast MA <= lower + `trend_cloud_fast_ma_band_gap_fraction` * band gap.
+- After a Zone 2 long exit, mirror with a green-streak break, upper-band approach/projection, and fast MA >= upper - fraction * gap.
+- Dojis break streaks. The streak-break completion may equal the actual exit-fill time. Zone 2 must be flat; other strategies may retain positions in the same ticker, subject to configured precedence. No original universal-sequence/FMA-or-price entry guard is required for this special path. All enabled optional blockers still apply.
+- The first eligible streak-break candle after the exit gets one decisive proximity/FMA test at its first examination. Failure permanently expires that exit episode's opposite opportunity; later quotes or breaks cannot revive it. A later actual exit can start a new episode, but only one actual opposite entry is allowed per universal cycle.
+- If that decisive test passes but optional blockers prevent filling, the qualifying signal remains until the next universal event; required proximity/FMA placement and optional guards are revalidated at the actual fill. An expired/canceled/unfilled order consumes no entry. New universal peak/trough starts invalidate old opportunities.
+- Fresh same-side and opposite qualifying candle patterns are mutually exclusive. If optional blockers have retained signals across different candles, the newest eligible signal takes precedence (opposite wins an equal-time tie).
+- Failed/ready/consumed state persists in the existing live Zone 2 ledger.
+
+### Existing exit controls retained
+
+`block_trend_exit_on_favorable_trend`, `block_range_z2_exit_on_favorable_trend`, `second_chance_range_z2_entry`, and `force_exit_trend_position_outside_range_zone` remain true. Trend outside-zone exits request closure on detection, without FMA proximity, and target only the opposed trend direction. Configured favorable 4h HA streak blockers still defer exits and remember the intent until a doji/opposite color breaks the streak. Other optional filters retain your base command values.
 
 ## Zone 2 entries
 
 All analysis uses completed 4h anchor candles; entry price is the examined market price.
 
 - Short signal: a new universal peak zone starts, after an upward outside-zone start, which is at or after the preceding universal peak/trough zone start. Long mirrors this with a trough and downward outside zone. Outside-zone starts may coincide with either universal boundary. A continuous universal zone is one event, not a new signal on each candle. Simultaneous peak/trough starts cancel the old signal without choosing a side.
-- A short entry cannot occur on a bottom-wickless green HA candle. A long cannot occur on a top-wickless red HA candle. No additional opposing-streak completion is required.
+- The new Zone 2 opposite-wickless switch controls primary-entry candle restrictions too. No additional opposing-streak completion is required for a primary entry.
 - Short: market > fast MA OR fast MA >= upper band - fraction * gap. Long: market < fast MA OR fast MA <= lower band + fraction * gap. Fraction is `trend_cloud_fast_ma_band_gap_fraction` (0.4 in your command).
 - A blocked signal stays armed until the next universal peak/trough zone starts. Outside-zone termination or a later outside-zone start alone does not cancel it.
 - Each signal permits one actual full `position_size` fill, including an addition to an existing same-side position. Closing a position does not replenish that signal. The old revisit/addition/HA-confirmation rules are removed.
@@ -17,9 +58,9 @@ All analysis uses completed 4h anchor candles; entry price is the examined marke
 
 - Long: market approaches the upper 4h band or its projection. Short: market approaches the lower band or its projection. Proximity and horizon use `bollinger_proximity_atr_multiple` and `range_bollinger_projection_candles`.
 - Also exit a long when its favorable green HA streak ends and all three gradients are negative. Exit a short when its favorable red streak ends and all three gradients are positive. Dojis break streaks. Gradients use upper band, lower band and fast MA, starting at the narrowest gap since the latest causally confirmed turning point. No magnitude requirement. This break must occur after the position's initial fill.
-- Favorable completed-4h HA streak blocking is mandatory for every Zone 2 exit request, including configured optional forced exits. Longs wait through green, shorts through red. The exit intent is remembered and released on an opposite color or doji even if its original condition disappears.
-- Removed `block_range_z2_exit_on_favorable_trend` from the public parameters and command because this rule can no longer be disabled. Removed `range_z2_fast_ma_band_gap_fraction`, replaced by the shared cloud fraction above.
-- Other optional exits remain as configured. In particular, your Zone 2 force-outside-zone flag stays true and retains the existing approach-to-fast-MA trigger; its exit also obeys the mandatory favorable-streak delay.
+- Favorable completed-4h HA streak blocking is enabled by default for every Zone 2 exit request, including configured optional forced exits. Longs wait through green, shorts through red. The exit intent is remembered and released on an opposite color or doji even if its original condition disappears.
+- `block_range_z2_exit_on_favorable_trend` is configurable again and true in your command. The obsolete `range_z2_fast_ma_band_gap_fraction` remains removed; the shared cloud fraction above governs primary entries.
+- Other optional exits remain as configured. In particular, your Zone 2 force-outside-zone flag stays true and retains the existing approach-to-fast-MA trigger; its exit also obeys the configured favorable-streak delay.
 
 ## Trend strategy
 
@@ -28,11 +69,11 @@ All analysis uses completed 4h anchor candles; entry price is the examined marke
 - Short: in a strong short zone, market approaches or is projected to approach the upper band, and the latter half of the latest green HA streak lies entirely below each candle's corresponding upper band (HA high strictly less).
 - Ongoing streaks count. For five candles, test candles 3-5; for four, test 3-4. Dojis break streaks. The most recent opposing streak remains available after it ends. Without any opposing streak history, entry is not qualified.
 - One full-size entry per distinct qualifying band visit. Price must leave the actual/projected proximity area before another visit can permit an addition. Pending entries revalidate zone, streak, visit and price at fill.
-- Exit longs at upper-band actual/projected approach and shorts at lower-band actual/projected approach. No favorable-HA exit exception for trend positions was added. Trend disappearance alone does not trigger an exit.
+- Exit longs at upper-band actual/projected approach and shorts at lower-band actual/projected approach. `block_trend_exit_on_favorable_trend` now defers these exits during a favorable 4h HA streak when true. Trend disappearance alone does not trigger an exit.
 - New visit state and consumed Zone 2 signals persist with the existing live virtual ledger. The separate cloud-based lower-timeframe strategy remains unchanged and disabled in the command.
 
 ## Preserved behavior and validation
 
 Normal range rules, optional lower-timeframe filters, strategy precedence, execution sessions, net exposure accounting, markers and display selectors remain in place. Zone 2 shading remains off. Only completed candles and causally confirmed turning points inform indicators; quotes provide execution-time prices.
 
-97 regression/focused tests passed, along with 300-row synthetic native-4h and lower-1h pipeline checks, Python compilation and shell syntax validation. The old Zone 2 and trend scenarios that were explicitly replaced are archived in `superseded_test_reference/`; new V22 tests cover their replacements. Full historical Alpaca/Redis backtests and live broker execution were not run.
+127 regression/focused tests passed, plus Python compilation and shell syntax validation. V22 also verified 300-row synthetic native-4h and lower-1h pipelines. The old Zone 2 and trend scenarios that were explicitly replaced are archived in `superseded_test_reference/`; new V22 tests cover their replacements. Full historical Alpaca/Redis backtests and live broker execution were not run.
