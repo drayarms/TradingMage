@@ -1,3 +1,63 @@
+# TradingMage V26 — renamed turning-point enable and opposing HA band-clinging exits
+
+Copy the contents of `app/` into your existing TradingMage `app/`, replacing matching files, then restart. This cumulative patch requires the existing V8+ application. The included command follows your latest base, including `block_trend_entry_on_inter_range_mature_streak=false`.
+
+## Public arguments
+
+- Enable renamed from `turning_point_range` to `range_turning_point_enabled`, still default true. Use the new name in requests and scripts. The old public argument is removed.
+- `exit_range_turning_point_on_opposite_wickless_heikin_ashis_clinging_to_bollinger=true` — the accepted exit-trigger name, rather than a name beginning with `block_...exit`.
+- `range_turning_point_clinging_heikin_ashi_candles=2` — positive integer run length, default 2, placed beside the new exit switch in the command.
+
+## Additional turning-point exit rule
+
+Using the latest completed 4h anchor candles:
+
+- Short position: request exit once the latest n consecutive HA candles are green, bottom-wickless, and each candle's high is strictly above its corresponding upper Bollinger.
+- Long position: request exit once the latest n consecutive HA candles are red, top-wickless, and each candle's low is strictly below its corresponding lower Bollinger.
+
+This checks actual HA highs/lows against the actual bands aligned with each candle. It needs no proximity margin, band projection, outside-range-zone classification or gradient condition. A doji, wrong color, relevant wick, missing band or absent strict breach resets that run. Candles touching but not exceeding a band do not count. The established history can precede the entry; there is no additional requirement that the run begin after the position fills.
+
+Only the turning-point range strategy uses this new rule. Existing profit-band approach/projected-approach exits remain in place. Its unconditional favorable 4h HA streak protection still applies to every exit request. In a valid opposing-clinging run, the current HA color is already unfavorable to the held side, so that protection ordinarily permits the new exit immediately, subject to execution-session/fill constraints.
+
+No entries, sizing, coexistence, precedence, markers, capital accounting or confirmation-time plotting rules are changed. Internal strategy/book identifiers and saved ledger keys retain `turning_point_range` names for compatibility with existing live inventory and consumed-point records; only the public enable argument was renamed.
+
+147 focused/regression tests passed, including actual portfolio initialization/exits, causal counters, per-candle bands, threshold/equality cases, run breaks, disabling the new switch, preserving existing exits, endpoint wiring, defaults and the renamed enable. Python compilation and shell syntax checks passed. Full historical Alpaca/Redis backtests and live execution remain unverified.
+
+---
+
+Previous behavior retained:
+
+# TradingMage V25 — turning-point range strategy and confirmation-time plots
+
+Copy the contents of `app/` into your existing TradingMage `app/`, replacing matching files, then restart. This is a cumulative patch for the existing V8+ application, not a standalone application. Use the included command script. Your supplied command values are retained, including the two normal-range entry guards set false, and `range_turning_point_enabled=true` is added.
+
+## Turning-point range
+
+- New public boolean `range_turning_point_enabled` defaults to true.
+- Uses the same existing confirmed 4h fast-MA minimum/maximum detector as the turning-point markers. Minimum -> one full `position_size` long entry/addition; maximum -> one full-size short entry/addition. Each point is eligible only at or after its `confirmed_at`, never on an earlier candle timestamp.
+- Long and short inventories have distinct virtual books (`turning_point_range_long` / `turning_point_range_short`). They can coexist on the same ticker and with other strategy books under `entry_strategy_precedence=none`.
+- No exposure cap, same-side candle-spacing guard, range-zone requirement, outside-zone guard, trend guard, wickless/mature-streak guard, or other strategy-specific blocker is inherited. `strategy_mode`, execution-session/order constraints and the existing family precedence policy remain in effect.
+- It belongs to the range family: `entry_strategy_precedence=range` includes its open positions and qualifying entries. Precedence does not close the opposing turning-point book, since both are in that same family.
+- Exit longs on current/projected upper 4h Bollinger approach; exit shorts on current/projected lower 4h Bollinger approach. Uses existing `bollinger_proximity_atr_multiple` and `range_bollinger_projection_candles`.
+- The favorable completed-4h HA streak exception is unconditional for this strategy. Long exits wait through green candles; short exits through red candles. Dojis or opposite colors release remembered exits even if the original band condition no longer holds. There is no configurable bypass for this strategy.
+- A point is consumed only after an actual simulated/virtual fill. Repeated evaluations or a restart cannot refill a consumed point; canceled/expired/unfilled orders do not consume it. Confirmations after the backtest start can wait for executable prices/sessions, and queued unfilled points are processed in order within each side. Warmup confirmations before the requested backtest start are not traded.
+- Live virtual books, the initial observation floor, and consumed point identities persist with the existing ledger. On a new live symbol, the initial floor is the latest completed anchor candle; older warmup turns are not all replayed. Existing live net-inventory reconciliation includes both books, so opposing same-ticker shares offset in the actual target.
+- Aggregate PnL, direction/strategy reports, open positions, net capital and gross virtual-ledger exposure include the new strategy.
+
+## Chart changes
+
+- All turning-point circles now use `confirmed_at` as their horizontal timestamp, in both the layered renderer and legacy plotting path. Their observed MA values are unchanged. Internal `time` stays available for historical indicator/gradient references; it is not used to backdate an entry or marker.
+- The visible-window reversal filter uses confirmation time, including a point confirmed at the window start even when its candle opened earlier.
+- New strategy long entries/exits use stars (`*`); shorts use pentagons (`p`). Entry turquoise `#16BDB4`, exit pink `#E83E8C`. Grouped trade legends include these symbols.
+
+## Validation
+
+139 tests passed, including real portfolio initialization, confirmed-time entry gating, one fill per point, additions, concurrent opposite inventories, unconditional favorable-streak exit deferral, family precedence, pending limit fills without an exposure cap, canceled-order retries, net/gross reporting, marker shapes and plotted confirmation timestamps. Python compilation and shell syntax checks passed. Full historical Alpaca/Redis runs and live broker execution remain unverified.
+
+---
+
+Previous strategy behavior retained below (turning-point range is exempt from the class-specific entry guards described there):
+
 # TradingMage V24 — anchor entry guards and Zone 2 opposite-side opportunities
 
 Copy the contents of `app/` into your existing TradingMage `app/`, replacing matching files, then restart. This cumulative patch requires the existing V8+ application; it is not standalone. Use the included command script. It preserves your latest base values except the two obsolete Zone 2 arguments described below.

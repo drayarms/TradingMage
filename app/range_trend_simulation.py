@@ -49,7 +49,7 @@ def run_simulation(bt, api, start, end, tickers, position_size, settings,plot_op
 	state.market_data.update(anchor_atr={},anchor_ohlc={},market_close_liquidation_times=[],execution_sessions=calendar)
 	seen=set();diagnostics=[]
 	frames={ticker:prepare_strategy_frame(frame,points.get(ticker,[]),plot_options) for ticker,frame in frames.items()}
-	portfolio=RangeTrendPortfolio(bt,settings,state,frames,base)
+	portfolio=RangeTrendPortfolio(bt,settings,state,frames,base,turning_point_start=start_dt)
 	from heikin_ashi_filter import load_hourly_runs
 	progress.stage("Loading completed 1h Heikin-Ashi filters...")
 	if any(portfolio.active(owner) for owner in portfolio.books):
@@ -122,13 +122,13 @@ def run_simulation(bt, api, start, end, tickers, position_size, settings,plot_op
 			reversal_history=GoldenCrossHistory(api,settings,timeframe,initial_days=14,bar_duration=pd.Timedelta(minutes=minutes))
 			reversal_frames={ticker:reversal_history.get_frame(ticker,start_dt,end_dt) for ticker in symbols}
 		for ticker, frame in reversal_frames.items():
-			reversals[ticker]=[m for m in fast_moving_average_reversed(frame,tf) if pd.Timestamp(start_dt)<=pd.Timestamp(m['confirmed_at'])<=pd.Timestamp(end_dt) and pd.Timestamp(m['time'])>=pd.Timestamp(start_dt)]
+			reversals[ticker]=[m for m in fast_moving_average_reversed(frame,tf) if pd.Timestamp(start_dt)<=pd.Timestamp(m['confirmed_at'])<=pd.Timestamp(end_dt)]
 	open_positions=portfolio.open_positions()
 	for owner,report in portfolio.strategy_reports.items():
 		report.setdefault('realized_pnl',0.)
 		report.setdefault('unrealized_pnl',0.)
 		report.setdefault('total_pnl',0.)
-		report['trade_count']=sum((e.get('strategy_direction')==owner if owner.startswith(('trend_','lower_timeframe_trend_')) else e.get('strategy_type')==owner) and e.get('event_type') in {'open','add','close'} for e in state.trade_events)
+		report['trade_count']=sum((e.get('strategy_direction')==owner if owner.startswith(('trend_','lower_timeframe_trend_','turning_point_range_')) else e.get('strategy_type')==owner) and e.get('event_type') in {'open','add','close'} for e in state.trade_events)
 	for direction, report in reports.items():
 		report['trade_count'] = sum(e.get('strategy_direction') == direction and e.get('event_type') in {'open', 'add', 'close'} for e in state.trade_events)
 	chart_data={}

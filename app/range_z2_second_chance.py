@@ -6,7 +6,7 @@ from range_z2_signals import gradient_block_reason
 
 class SecondChanceRangeZ2Policy:
     def favorable_anchor_exit_allowed(self,owner,event,flag):
-        if not getattr(self.settings,flag,True):return True
+        if flag is not None and not getattr(self.settings,flag,True):return True
         ticker=event['ticker'];key=(owner,ticker);position=self.books[owner].positions.get(ticker)
         if position is None:return True
         color=(self.outside_exit_context(ticker,event['received_dt']) or {}).get('outside_range_ha_color')

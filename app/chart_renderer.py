@@ -147,7 +147,7 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 	if indicators and settings.get('fast_moving_average_reversed',True):
 		for r in reversals or []:
 			minimum=r.get('turning_point_type')=='minimum'
-			ax.scatter(x(r['time']),r['value'],marker='o',s=46,facecolors='black' if minimum else 'white',edgecolors='black',linewidths=1.2,zorder=7)
+			ax.scatter(x(r['confirmed_at']),r['value'],marker='o',s=46,facecolors='black' if minimum else 'white',edgecolors='black',linewidths=1.2,zorder=7)
 		if reversals:
 			for minimum in [True,False]:handles.append(Line2D([0],[0],marker='o',linestyle='None',markerfacecolor='black' if minimum else 'white',markeredgecolor='black',label=('Minimum' if minimum else 'Maximum')+' fast MA reversal ('+settings.get('fast_moving_average_reversal_timeframe','4h')+')'))
 	x.configure(ax)
