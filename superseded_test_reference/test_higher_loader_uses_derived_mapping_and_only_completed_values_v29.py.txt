@@ -1,0 +1,11 @@
+ def test_higher_loader_uses_derived_mapping_and_only_completed_values(self):
+  from working_timeframes import RELATIONS,duration
+  for tf,(_,higher) in RELATIONS.items():
+   case=prior.V25();p=case.portfolio(working_timeframe=tf)
+   times=pd.date_range('2026-05-01T12:00Z',periods=4,freq=duration(higher))
+   raw=pd.DataFrame(dict(open=[99,99,102,102],high=[103,103,104,104],low=[99,99,95,95],close=[102,102,97,97],completed_at=times),index=times-duration(higher))
+   requested=[]
+   def load(loader,*a):requested.append(loader.tf);return raw
+   with patch('timeframe_history.TimeframeHistory.get_frame',new=load):p.set_higher_timeframe_context(None,['CRM'],times[0],times[-1])
+   self.assertEqual(requested,[higher]);self.assertIsNone(p.higher_ha_color('CRM',times[0]-pd.Timedelta(seconds=1)))
+   self.assertEqual(p.higher_ha_color('CRM',times[0]),1);self.assertEqual(p.higher_ha_color('CRM',times[-1]),-1)

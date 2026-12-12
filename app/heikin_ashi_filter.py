@@ -6,7 +6,8 @@ from chart_data import heikin_ashi
 EXIT_REASON='opposing_1h_heikin_ashi_run'
 
 class HeikinAshiRuns:
-	def __init__(self,frames,n,anchors=None,bollinger_proximity_atr_multiple=.2):
+	def __init__(self,frames,n,anchors=None,bollinger_proximity_atr_multiple=.2,bar_duration=None):
+		bar_duration=bar_duration or pd.Timedelta(hours=1)
 		self.raw_frames=frames
 		self.index={}
 		self.candles={}
@@ -23,7 +24,7 @@ class HeikinAshiRuns:
 				anchor_rows=anchor.to_dict('records')
 			else:anchor_times=np.array([],dtype=np.int64);anchor_rows=[]
 			def near(row,side):
-				when=pd.Timestamp(row.Index)+pd.Timedelta(hours=1)
+				when=pd.Timestamp(getattr(row,'completed_at',pd.Timestamp(row.Index)+bar_duration))
 				i=int(np.searchsorted(anchor_times,when.value,side='right'))-1
 				if i<0:return False
 				a=anchor_rows[i];band=a.get('bollinger_lower' if side=='long' else 'bollinger_upper');atr=a.get('atr')
@@ -36,7 +37,7 @@ class HeikinAshiRuns:
 				if red==1:red_near=near(row,'long')
 				if green==1:green_near=near(row,'short')
 				values.append((red>=n and red_near,green>=n and green_near))
-			self.index[ticker]=(pd.DatetimeIndex(frame.index+pd.Timedelta(hours=1)).asi8,values)
+			self.index[ticker]=(pd.DatetimeIndex(frame.completed_at if 'completed_at' in frame else frame.index+bar_duration).asi8,values)
 			times=self.index[ticker][0]
 			self.candles[ticker]=(times,frame[['open','high','low','close']].to_dict('records'))
 			valid=np.isfinite(frame.open.to_numpy()) & np.isfinite(frame.close.to_numpy())
@@ -83,10 +84,11 @@ class HeikinAshiRuns:
 
 
 def load_hourly_runs(api,settings,symbols,start,end,anchors):
-	from golden_cross_history import GoldenCrossHistory
-	from alpaca_trade_api.rest import TimeFrame,TimeFrameUnit
-	loader=GoldenCrossHistory(api,settings,TimeFrame(1,TimeFrameUnit.Hour),bar_duration=pd.Timedelta(hours=1))
-	frames={t:loader._fetch(t,pd.Timestamp(start)-pd.Timedelta(days=max(365,settings.heikin_ashi_filter_candles)),pd.Timestamp(end)) for t in symbols}
+	from timeframe_history import TimeframeHistory
+	from working_timeframes import duration,history_days
+	tf=getattr(settings,'lower_timeframe','1h')
+	loader=TimeframeHistory(api,settings,tf)
+	frames={t:loader._fetch(t,pd.Timestamp(start)-pd.Timedelta(days=history_days(tf,settings)),pd.Timestamp(end)) for t in symbols}
 	for ticker,frame in frames.items():
-		if frame.empty:raise ValueError('No completed native 1h Heikin-Ashi filter data for '+ticker)
-	return HeikinAshiRuns(frames,settings.heikin_ashi_filter_candles,anchors,settings.bollinger_proximity_atr_multiple)
+		if frame.empty:raise ValueError('No completed native '+tf+' Heikin-Ashi filter data for '+ticker)
+	return HeikinAshiRuns(frames,settings.heikin_ashi_filter_candles,anchors,settings.bollinger_proximity_atr_multiple,bar_duration=duration(tf))

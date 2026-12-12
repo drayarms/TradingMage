@@ -85,7 +85,7 @@ class LowerTimeframeTrendPolicy:
 						book.trade_events[-1]['exit_reason']=EXIT_REASON;self.sync(owner)
 				continue
 			price=self.bt._get_execution_price(quote,'buy' if side=='long' else 'sell')
-			event.update(price=price,_decision_price=market,_lower_visit_id=state['visit_id'],entry_trigger='native_1h_band_visit')
+			event.update(price=price,_decision_price=market,_lower_visit_id=state['visit_id'],entry_trigger='native_'+self.settings.lower_timeframe+'_band_visit')
 			qty=self.lower_quantity(owner,ticker,price)
 			if qty<=0:continue
 			if not self.prepare_entry(owner,ticker,side,event):continue

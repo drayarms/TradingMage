@@ -8,9 +8,11 @@ from trend_entry_guard import attach_trend_cycles
 
 def finite(*values):return all(v is not None and math.isfinite(v) for v in values)
 
-def prepare_strategy_frame(frame,points,options):
+def prepare_strategy_frame(frame,points,options,settings=None):
+	from chart_data import PlotOptions
+	options=options or PlotOptions()
 	frame=annotate_trend_zones(frame,points,trend_cloud_condition_enabled=options.trend_cloud_condition_enabled,trend_heikin_ashi_streak_condition_enabled=options.trend_heikin_ashi_streak_condition_enabled,trend_cloud_fast_ma_band_gap_fraction=options.trend_cloud_fast_ma_band_gap_fraction,trend_heikin_ashi_streak_min_candles=options.trend_heikin_ashi_streak_min_candles,trend_heikin_ashi_streak_max_ma_gap_atr_multiple=options.trend_heikin_ashi_streak_max_ma_gap_atr_multiple)
-	frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple,universal_zone_min_bollinger_gap_expansion_multiple=options.universal_zone_min_bollinger_gap_expansion_multiple,universal_zone_min_batch_atr_multiple=options.universal_zone_min_batch_atr_multiple)
+	frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple,universal_zone_min_bollinger_gap_expansion_multiple=options.universal_zone_min_bollinger_gap_expansion_multiple,universal_zone_min_batch_atr_multiple=options.universal_zone_min_batch_atr_multiple,outside_range_settings=settings)
 	for field in ('universal_peak','universal_trough'):
 		starts=frame[field] & ~frame[field].shift(1,fill_value=False)
 		last=None;elapsed=[]
@@ -39,7 +41,7 @@ def attach_entry_exit_context(frame,points):
 		frame['trend_projected_'+label+'_bollinger']=band+(band-band.shift(2))/2
 	gaps=frame.bollinger_upper-frame.bollinger_lower;events=[]
 	for point in points:
-		confirmed=pd.Timestamp(point['confirmed_at']);evaluation=pd.Timestamp(point.get('time',confirmed-pd.Timedelta(hours=4)))
+		confirmed=pd.Timestamp(point['confirmed_at']);evaluation=pd.Timestamp(point['time']) if point.get('time') is not None else (frame.index[pd.DatetimeIndex(frame.completed_at).searchsorted(confirmed,side='right')-1] if len(frame) and pd.DatetimeIndex(frame.completed_at).searchsorted(confirmed,side='right') else None)
 		if evaluation in frame.index:
 			i=frame.index.get_loc(evaluation)
 			if pd.Timestamp(frame.iloc[i].completed_at)<=confirmed:events.append((confirmed.value,i))

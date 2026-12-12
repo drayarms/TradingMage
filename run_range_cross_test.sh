@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 bash ./run_local_endpoint.sh plot \
-	strategy_name=range_trend_4h \
+	strategy_name=range_trend \
 	strategy_mode=both \
-	range_strategy_enabled=true \
-	range_zone_2_strategy_enabled=true \
+	working_timeframe=4h \
+	range_strategy_enabled=false \
+	range_zone_2_strategy_enabled=false \
 	range_turning_point_enabled=true \
-	exit_range_turning_point_on_opposite_wickless_heikin_ashis_clinging_to_bollinger=true \
-	range_turning_point_clinging_heikin_ashi_candles=2 \
+	force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger=true \
+	delay_range_turning_point_entry_on_advanced_lower_timeframe_streak=false \
+	block_range_turning_point_exit_on_favorable_working_timeframe_streak=true \
+	max_price_displacement_outside_bollinger_to_bollinger_gap_ratio=0.2 \
+	block_range_turning_point_entry_on_lower_timeframe_universals=false \
 	block_range_entry_on_opposite_trend_wickless_heikin_ashi=false \
 	block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi=true \
-	block_trend_entry_on_opposite_trend_wickless_heikin_ashi=true \
+	block_trend_entry_on_opposite_trend_wickless_heikin_ashi=false \
 	enter_opposite_side_after_range_zone2_exit=true \
 	block_range_entry_on_inter_range_mature_streak=false \
 	block_range_zone2_entry_on_inter_range_mature_streak=true \
 	block_trend_entry_on_inter_range_mature_streak=false \
-	block_trend_exit_on_favorable_trend=true \
+	block_trend_exit_on_favorable_trend=false \
 	block_range_z2_exit_on_favorable_trend=true \
 	second_chance_range_z2_entry=true \
 	block_range_entry_on_lower_timeframe_opposite_streak=false \
@@ -25,7 +29,7 @@ bash ./run_local_endpoint.sh plot \
 	block_range_z2_entry_on_partial_3_gradient_rule=false \
 	block_range_z2_entry_on_2_gradient_rule=false \
 	min_gradient_multiplier_to_establish_full_3_gradient_trend=0.5 \
-	trend_strategy_enabled=true \
+	trend_strategy_enabled=false \
 	lower_timeframe_based_trend_strategy_enabled=false \
 	force_exit_range_position_outside_range_zone=true \
 	force_exit_range_zone_2_position_outside_range_zone=true \
@@ -53,12 +57,10 @@ bash ./run_local_endpoint.sh plot \
 	range_transition_zones_enabled=false \
 	range_transition_band_speed_multiple=2 \
 	fast_moving_average_reversed=true \
-	fast_moving_average_reversal_timeframe=4h \
-	start=2026-05-30T04:00:00-04:00 \
-	end=2026-12-04T20:00:00-04:00 \
+	start=2026-08-30T04:00:00-04:00 \
+	end=2026-12-11T20:00:00-04:00 \
 	position_size=6600 \
 	shade_ranging_area=true \
-	range_bollinger_gap_similarity_ratio=0.5 \
 	extreme_price_stretch_min_bollinger_gap_atr_multiple=3 \
 	extreme_price_stretch_atr_multiple=2 \
 	bollinger_period=20 \
@@ -77,6 +79,7 @@ bash ./run_local_endpoint.sh plot \
 	plotted_candlesticks=4h \
 	plotted_ichimoku_cloud=4h \
 	plotted_outside_range_zone=4h \
+	plotted_turning_points=4h \
 	candlestick_type=heikin_ashi \
 	heikin_ashi_filter_candles=3 \
 	exit_range_on_opposing_heikin_ashi_run=false \

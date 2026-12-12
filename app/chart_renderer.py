@@ -16,7 +16,7 @@ def finite(value):return value is not None and math.isfinite(value)
 def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_symbols,indicators,settings,reversals):
 	from chart_time_axis import ChartTimeAxis
 	x=ChartTimeAxis(data.get('sessions',[]))
-	o=data['options'];layers=data['layers'];tf=o['plotted_candlesticks'];candles=layers.get(tf,{}).get('candles',[])
+	o=data['options'];layers=data['layers'];turn_tf=o.get('plotted_turning_points',settings.get('working_timeframe','4h'));reversals=layers.get(turn_tf,{}).get('turning_points',reversals);tf=o['plotted_candlesticks'];candles=layers.get(tf,{}).get('candles',[])
 	duration=pd.Timedelta(tf).total_seconds()/86400;handles=[];zone_labels=set()
 	from chart_session_shading import draw_session_shading
 	handles.extend(draw_session_shading(ax,x,data.get('sessions',[]),data['start'],data['end']))
@@ -42,10 +42,13 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 				line,=ax.plot([x(r['completed_at']) for r in rows],[r.get('dema5') if finite(r.get('dema5')) else np.nan for r in rows],color='#9467BD',linewidth=1.2,label='dema5 (4h)');handles.append(line)
 		for selector in ('plotted_range_zone','plotted_stretch_zones'):
 			selected=o[selector];span=pd.Timedelta(selected).total_seconds()/86400
-			for r in layers.get(selected,{}).get('indicators',[]):
+			runtime=selector=='plotted_range_zone' and selected==settings.get('working_timeframe','4h') and bool(data.get('normal_range_observations'))
+			zone_rows=data['normal_range_observations'] if runtime else layers.get(selected,{}).get('indicators',[])
+			for zone_index,r in enumerate(zone_rows):
 				upper,lower=r.get('bollinger_upper'),r.get('bollinger_lower')
 				if not all(finite(v) for v in (upper,lower)) or upper<=lower:continue
 				completed=x(r['completed_at']);left=max(completed,x(data['start']));right=min(x(pd.Timestamp(r['completed_at'])+pd.Timedelta(selected)),x(data['end']))
+				if runtime and zone_index+1<len(zone_rows):right=min(right,x(zone_rows[zone_index+1]['completed_at']))
 				if right<=left:continue
 				areas=[];mid=(upper+lower)/2
 				if selector=='plotted_range_zone':
@@ -149,7 +152,7 @@ def draw_chart(ax,ticker,data,entries,exits,signals,entries_and_exits,lux_algo_s
 			minimum=r.get('turning_point_type')=='minimum'
 			ax.scatter(x(r['confirmed_at']),r['value'],marker='o',s=46,facecolors='black' if minimum else 'white',edgecolors='black',linewidths=1.2,zorder=7)
 		if reversals:
-			for minimum in [True,False]:handles.append(Line2D([0],[0],marker='o',linestyle='None',markerfacecolor='black' if minimum else 'white',markeredgecolor='black',label=('Minimum' if minimum else 'Maximum')+' fast MA reversal ('+settings.get('fast_moving_average_reversal_timeframe','4h')+')'))
+			for minimum in [True,False]:handles.append(Line2D([0],[0],marker='o',linestyle='None',markerfacecolor='black' if minimum else 'white',markeredgecolor='black',label=('Minimum' if minimum else 'Maximum')+' fast MA reversal ('+turn_tf+')'))
 	x.configure(ax)
 	ax.set_xlim(x(data['start'])-duration,last+duration*.5)
 	ax.set_title(ticker+' — '+tf+(' Heikin-Ashi' if o['candlestick_type']=='heikin_ashi' else ' regular')+' candles')

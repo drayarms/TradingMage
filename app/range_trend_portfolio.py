@@ -14,22 +14,30 @@ FORCED_TREND_EXIT_REASONS=frozenset({'range_lower_timeframe_bollinger_breach','r
 from outside_range_entry_exception import OutsideRangeEntryException
 from range_z2_portfolio import RangeZone2Policy
 
-from turning_point_range import TurningPointRangePolicy,OWNERS as TURNING_OWNERS,turning_point_events
+from turning_point_lower_filters import TurningPointLowerFilters
+from turning_point_range import TurningPointRangePolicy,OWNERS as TURNING_OWNERS,turning_point_events,attach_turning_point_ha
 from anchor_entry_guards import AnchorEntryGuards
 from range_z2_second_chance import SecondChanceRangeZ2Policy
 from anchor_trend_policy import AnchorTrendPolicy,attach_anchor_trend_streaks
 from lower_range_filters import LowerRangeFilters
 from lower_gradient_trends import LowerGradientTrendPolicy
 
-class RangeTrendPortfolio(TurningPointRangePolicy,AnchorEntryGuards,SecondChanceRangeZ2Policy,AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
+class RangeTrendPortfolio(TurningPointLowerFilters,TurningPointRangePolicy,AnchorEntryGuards,SecondChanceRangeZ2Policy,AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
 	def __init__(self,bt,settings,state,frames,base,turning_point_start=None):
 		from backtester import SimState
 		from cross_strategy_indicators import fast_moving_average_reversed
 		from range_z2_signals import annotate_range_z2
+		frames={ticker:attach_turning_point_ha(frame) for ticker,frame in frames.items()}
+		self.normal_range_runtime={}
+		self.normal_range_observations={}
+		self.turning_point_cloud_states={}
+		self.turning_point_lower_indexes={}
+		self.turning_point_delay_snapshots={}
+		self.turning_point_latest_seen={}
 		self.turning_point_start=turning_point_start;self.turning_point_range_floors={};self.turning_point_range_consumed={}
-		self.turning_point_range_events={ticker:turning_point_events(fast_moving_average_reversed(frame,'4h')) for ticker,frame in frames.items()}
+		self.turning_point_range_events={ticker:turning_point_events(fast_moving_average_reversed(frame,settings.working_timeframe)) for ticker,frame in frames.items()}
 		options=getattr(settings,'range_zone_options',None)
-		frames={ticker:attach_anchor_trend_streaks(annotate_range_z2(frame,fast_moving_average_reversed(frame,'4h'),getattr(options,'universal_zone_min_bollinger_gap_expansion_multiple',1.5),settings)) for ticker,frame in frames.items()}
+		frames={ticker:attach_anchor_trend_streaks(annotate_range_z2(frame,fast_moving_average_reversed(frame,settings.working_timeframe),getattr(options,'universal_zone_min_bollinger_gap_expansion_multiple',1.5),settings)) for ticker,frame in frames.items()}
 		super().__init__(bt,settings,state,frames,base)
 		self.range_z2_states={};self.anchor_trend_states={}
 		self.hourly_outside_indexes={}
@@ -62,12 +70,30 @@ class RangeTrendPortfolio(TurningPointRangePolicy,AnchorEntryGuards,SecondChance
 	def family(owner):return 'lower_timeframe_trend' if owner in LOWER_OWNERS else 'trend' if owner.startswith('trend_') else 'range'
 	def active(self,owner):return owner!='cross' and (self.enabled[owner] or self.settings.disabled_strategy_virtual_positions_enabled)
 	def direction(self,owner,side):return owner if owner.startswith('trend_') or owner in LOWER_OWNERS or owner in TURNING_OWNERS else owner+'_'+side
+	def context(self,ticker,when):
+		index,row=super().context(ticker,when)
+		if row is None or 'range_red_upper_valid' not in row:return index,row
+		from range_zone_definition import runtime_range_state
+		previous_state=self.normal_range_runtime.get(ticker)
+		if previous_state and previous_state.get('evaluated_at') and pd.Timestamp(when)<pd.Timestamp(previous_state['evaluated_at']):return index,row
+		state=runtime_range_state(self.normal_range_runtime.get(ticker),row,self.rows[ticker][index-2] if index>=2 else None,self.prices.get(ticker),self.settings)
+		state['evaluated_at']=pd.Timestamp(when).isoformat()
+		self.normal_range_runtime[ticker]=state
+		observations=self.normal_range_observations.setdefault(ticker,[])
+		observation=dict(completed_at=pd.Timestamp(when).isoformat(),ranging_market=state['active'],bollinger_upper=row['bollinger_upper'] if row.get('bollinger_upper') is not None and math.isfinite(row['bollinger_upper']) else None,bollinger_lower=row['bollinger_lower'] if row.get('bollinger_lower') is not None and math.isfinite(row['bollinger_lower']) else None)
+		if not observations or any(observations[-1].get(k)!=observation[k] for k in ('ranging_market','bollinger_upper','bollinger_lower')):
+			if observations and observations[-1]['completed_at']==observation['completed_at']:observations[-1]=observation
+			else:observations.append(observation)
+		return index,dict(row,ranging_market=state['active'])
 	def range_event(self,ticker,when):return dict(super().range_event(ticker,when),strategy_name=STRATEGY_NAME)
 	def range_exposure(self,ticker,price,side=None):
 		return sum(book.positions[ticker].num_shares*price for owner,book in self.books.items() if owner in {'range','range_zone_2'} and self.active(owner) and ticker in book.positions and (side is None or book.positions[ticker].side==side))
 	def set_hourly_trends(self,runs,options=None):
 		from hourly_trend_context import build_hourly_trends
 		self.hourly_trend_context=build_hourly_trends(getattr(runs,'raw_frames',{}),self.settings,options)
+		from turning_point_universal_filter import annotate_turning_point_universal_filter
+		self.hourly_trend_context={t:annotate_turning_point_universal_filter(f,pd.DataFrame(self.rows[t]),self.settings) for t,f in self.hourly_trend_context.items()}
+		self.restore_lower_delay_context()
 		self.hourly_trend_indexes={t:(pd.DatetimeIndex(f.completed_at),f.lower_gradient_long_trend.to_numpy(dtype=bool),f.lower_gradient_short_trend.to_numpy(dtype=bool)) for t,f in self.hourly_trend_context.items() if not f.empty}
 		self.hourly_outside_indexes=self.build_outside_indexes(self.hourly_trend_context)
 		self.lower_hourly_indexes={t:(pd.DatetimeIndex(f.completed_at),f.reindex(columns=('slow_moving_average','lower_timeframe_aligned_span_a','lower_timeframe_aligned_span_b','bollinger_upper','bollinger_lower','atr')).to_dict('records')) for t,f in self.hourly_trend_context.items()}
@@ -132,7 +158,7 @@ class RangeTrendPortfolio(TurningPointRangePolicy,AnchorEntryGuards,SecondChance
 		if self.range_entry_opposing_1h_trend(owner,ticker,side,when):return 'range_opposing_1h_trend'
 		return super().entry_zone_reason(side,ticker,when,owner)
 	def exit_allowed(self,owner,event):
-		if owner in TURNING_OWNERS:return self.favorable_anchor_exit_allowed(owner,event,None)
+		if owner in TURNING_OWNERS:return self.turning_point_exit_allowed(owner,event)
 		if owner=='range':
 			if not self.settings.block_range_exit_on_favorable_trend:return True
 			key=(owner,event['ticker']);position=self.books[owner].positions.get(event['ticker'])
@@ -202,6 +228,7 @@ class RangeTrendPortfolio(TurningPointRangePolicy,AnchorEntryGuards,SecondChance
 	def outside_exit_owners(self,owner):
 		return ('trend_long','trend_short') if owner=='trend' else (owner,)
 	def position_closed(self,owner,ticker,when):
+		if owner in TURNING_OWNERS:self.turning_point_cloud_states.pop((owner,ticker),None)
 		super().position_closed(owner,ticker,when)
 		self.adverse_exit_armed.discard((owner,ticker))
 		if owner=='range':self.outside_exception_positions.pop(ticker,None)

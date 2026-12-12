@@ -1,0 +1,4 @@
+ def test_exit_protection_unconditional_despite_other_flags_false(self):
+  p=self.portfolio(block_range_exit_on_favorable_trend=False,block_range_z2_exit_on_favorable_trend=False,block_trend_exit_on_favorable_trend=False)
+  p.process_turning_point_range('CRM',pd.Timestamp('2026-06-01T12:00Z'),True);self.color=1
+  event=p.range_event('CRM',pd.Timestamp('2026-06-01T12:01Z'));self.assertFalse(p.exit_allowed(OWNERS[0],event))

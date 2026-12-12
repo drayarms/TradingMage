@@ -1,0 +1,8 @@
+ def test_higher_context_blocks_and_releases_sticky_exit_independent_of_working_color(self):
+  for side,favorable,breaktime,release in [('long',1,'16:00','19:00'),('short',-1,'20:00','22:00')]:
+   case,p,owner,when=self.setup_side(side,**{FLAG:True})
+   p.higher_ha_context={'CRM':(pd.DatetimeIndex([stamp('10:00'),stamp(release)]),[favorable,0])}
+   p.process_turning_point_range('CRM',stamp(breaktime),False);self.assertIn((owner,'CRM'),p.blocked_exit_intents)
+   i,_=p.context('CRM',stamp(release));p.rows['CRM'][i]['turning_point_ha_color']=favorable
+   StrategyPortfolio.process_exit_intents(p,stamp(release)-pd.Timedelta(seconds=1));self.assertIn('CRM',p.books[owner].positions)
+   StrategyPortfolio.process_exit_intents(p,stamp(release));self.assertNotIn('CRM',p.books[owner].positions)

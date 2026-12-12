@@ -1,0 +1,7 @@
+ def test_exit_opposite_band_queues_until_favorable_streak_break(self):
+  for side,owner,color,target in [('long',OWNERS[0],1,109.9),('short',OWNERS[1],-1,90.1)]:
+   p=self.portfolio();p.process_turning_point_range('CRM',pd.Timestamp('2026-06-01T16:00Z'),True)
+   self.color=color;self.market=target;p.process_turning_point_range('CRM',pd.Timestamp('2026-06-01T16:01Z'),False)
+   self.assertIn('CRM',p.books[owner].positions);self.assertIn((owner,'CRM'),p.blocked_exit_intents)
+   self.market=100;self.color=0;StrategyPortfolio.process_exit_intents(p,pd.Timestamp('2026-06-01T20:00Z'))
+   self.assertIn(owner,self.closes);self.assertNotIn('CRM',p.books[owner].positions)

@@ -3,7 +3,7 @@ from dataclasses import dataclass,asdict
 import math
 import pandas as pd
 
-SELECTORS=('plotted_range_zone','plotted_stretch_zones','plotted_fast_ma','plotted_slow_ma','plotted_bollingers','plotted_candlesticks','plotted_ichimoku_cloud','plotted_trend_and_universal_zones','plotted_outside_range_zone')
+SELECTORS=('plotted_range_zone','plotted_stretch_zones','plotted_fast_ma','plotted_slow_ma','plotted_bollingers','plotted_candlesticks','plotted_ichimoku_cloud','plotted_trend_and_universal_zones','plotted_outside_range_zone','plotted_turning_points')
 
 @dataclass(frozen=True)
 class PlotOptions:
@@ -17,7 +17,8 @@ class PlotOptions:
 	plotted_candlesticks:str='4h'
 	plotted_ichimoku_cloud:str='4h'
 	plotted_trend_and_universal_zones:str='4h'
-	plotted_outside_range_zone:str='1h'
+	plotted_outside_range_zone:str='4h'
+	plotted_turning_points:str='4h'
 	candlestick_type:str='regular'
 	shade_universal_peak_trough_zones:bool=True
 	universal_zone_gradient_candles:int=2
@@ -42,7 +43,7 @@ class PlotOptions:
 		if isinstance(self.trend_heikin_ashi_streak_max_ma_gap_atr_multiple,bool) or not math.isfinite(self.trend_heikin_ashi_streak_max_ma_gap_atr_multiple) or self.trend_heikin_ashi_streak_max_ma_gap_atr_multiple<=0:raise ValueError('trend_heikin_ashi_streak_max_ma_gap_atr_multiple must be positive and finite')
 		if not isinstance(self.shade_trend_zones,bool):raise ValueError("shade_trend_zones must be boolean")
 		for name in SELECTORS:
-			if getattr(self,name) not in {'1h','4h'}:raise ValueError(name+' must be 1h or 4h')
+			if getattr(self,name) not in {'1m','5m','15m','1h','4h','1d'}:raise ValueError(name+' must be 1m, 5m, 15m, 1h, 4h or 1d')
 		if self.candlestick_type not in {'regular','heikin_ashi'}:raise ValueError('candlestick_type must be regular or heikin_ashi')
 	def to_dict(self):return asdict(self)
 
@@ -90,8 +91,12 @@ def future_slots(api,frame,tf,cache):
 	from backtest_sessions import BacktestSessions
 	last=pd.Timestamp(frame.completed_at.iloc[-1]);key=(tf,last.isoformat())
 	if key in cache:return cache[key]
-	duration=pd.Timedelta(tf);calendar=BacktestSessions.load(api,last,last+pd.Timedelta(days=45));future=[]
+	duration=pd.Timedelta(tf);calendar=BacktestSessions.load(api,last,last+pd.Timedelta(days=90));future=[]
 	for _,bounds in sorted(calendar.days.items()):
+		if tf=='1d':
+			if bounds[2]>last:future.append(bounds[2].tz_convert('UTC'))
+			if len(future)>=26:break
+			continue
 		when=bounds[0]+duration
 		while when<=bounds[3]:
 			if when>last:future.append(when.tz_convert('UTC'))
@@ -102,24 +107,22 @@ def future_slots(api,frame,tf,cache):
 
 
 def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None):
-	from golden_cross_history import GoldenCrossHistory
 	from golden_cross_dip_recovery import build_indicator_frame
 	from cross_strategy_indicators import fast_moving_average_reversed
 	from cross_entry_policy import attach_cross_turning_context
 	from range_transition_zones import transition_zones
-	from alpaca_trade_api.rest import TimeFrame,TimeFrameUnit
 	start,end=pd.Timestamp(start),pd.Timestamp(end);result={};cache={}
 	wanted={getattr(options,k) for k in SELECTORS}
 	if settings.cross_exit_method=='dema5':wanted.add('4h')
 	for ticker,original in frames.items():
-		native={'4h':original.copy()}
-		if '1h' in wanted:
-			# Bounded prehistory: enough for mature averages/ATR/HA without a cross search.
-			days=max(365,math.ceil(max(settings.slow_period,settings.fast_period,settings.bollinger_period,52)*5/8*7/5)+30)
-			history=GoldenCrossHistory(api,settings,TimeFrame(1,TimeFrameUnit.Hour),bar_duration=pd.Timedelta(hours=1))
-			raw=hourly_frames[ticker] if hourly_frames is not None and ticker in hourly_frames else history._fetch(ticker,start-pd.Timedelta(days=days),end)
-			if raw.empty:raise ValueError('No completed native 1h chart data for '+ticker)
-			native['1h']=build_indicator_frame(raw,settings,pd.Timedelta(hours=1))
+		native={getattr(settings,'working_timeframe','4h'):original.copy()}
+		from timeframe_history import TimeframeHistory
+		from working_timeframes import duration
+		for tf in wanted-native.keys():
+			if tf==getattr(settings,'lower_timeframe','1h') and hourly_frames is not None and ticker in hourly_frames:
+				native[tf]=build_indicator_frame(hourly_frames[ticker],settings,duration(tf))
+			else:native[tf]=TimeframeHistory(api,settings,tf).get_frame(ticker,start,end)
+			if native[tf].empty:raise ValueError('No completed native '+tf+' chart data for '+ticker)
 		layers={}
 		for tf in wanted:
 			frame=native[tf]
@@ -131,7 +134,7 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 				frame=annotate_trend_zones(frame,points,trend_cloud_condition_enabled=options.trend_cloud_condition_enabled,trend_heikin_ashi_streak_condition_enabled=options.trend_heikin_ashi_streak_condition_enabled,trend_heikin_ashi_streak_min_candles=options.trend_heikin_ashi_streak_min_candles,trend_heikin_ashi_streak_max_ma_gap_atr_multiple=options.trend_heikin_ashi_streak_max_ma_gap_atr_multiple,trend_cloud_fast_ma_band_gap_fraction=options.trend_cloud_fast_ma_band_gap_fraction)
 			if tf==options.plotted_trend_and_universal_zones and options.shade_universal_peak_trough_zones:
 				from universal_plot_zones import annotate_universal_zones
-				frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple,universal_zone_min_bollinger_gap_expansion_multiple=options.universal_zone_min_bollinger_gap_expansion_multiple,universal_zone_min_batch_atr_multiple=options.universal_zone_min_batch_atr_multiple)
+				frame=annotate_universal_zones(frame,options.universal_zone_gradient_candles,points,universal_zone_min_fast_ma_change_atr_multiple=options.universal_zone_min_fast_ma_change_atr_multiple,universal_zone_min_bollinger_gap_expansion_multiple=options.universal_zone_min_bollinger_gap_expansion_multiple,universal_zone_min_batch_atr_multiple=options.universal_zone_min_batch_atr_multiple,outside_range_settings=settings)
 			if tf==options.plotted_outside_range_zone:
 				from range_outside_zone import annotate_outside_range_zones
 				frame=annotate_outside_range_zones(frame,getattr(settings,'exit_range_position_outside_range_zone_candles',2),getattr(settings,'outside_range_zone_gradient_candles',1),getattr(settings,'outside_range_zone_opposite_gradient_magnitude_ratio',.6))
@@ -143,7 +146,7 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 			# Seed overlays with the last completed value at the left edge.
 			prior=frame.loc[frame.completed_at<=start].tail(1)
 			indicator_frame=pd.concat([prior,frame.loc[(frame.completed_at>start)&(frame.completed_at<=end)]])
-			names=('close','fast_moving_average','slow_moving_average','bollinger_upper','bollinger_lower','dema5','atr','high','low','ranging_market','ranging_market_type2','extreme_bullish_price_stretch','extreme_bearish_price_stretch')
+			names=('strong_green_streak_terminal','strong_red_streak_terminal','close','fast_moving_average','slow_moving_average','bollinger_upper','bollinger_lower','dema5','atr','high','low','ranging_market','ranging_market_type2','extreme_bullish_price_stretch','extreme_bearish_price_stretch')
 			if tf==options.plotted_trend_and_universal_zones and options.shade_trend_zones:
 				from trend_plot_zones import TREND_FIELDS
 				names=names+TREND_FIELDS
@@ -163,7 +166,7 @@ def prepare_chart_data(api,settings,frames,start,end,options,hourly_frames=None)
 				selected=pd.concat([computed.loc[computed.time<start].tail(1),computed.loc[computed.time>=start]])
 				for r in selected.to_dict('records'):
 					cloud.append(dict(time=r['time'].isoformat(),source_time=r['source_time'].isoformat(),span_a=r['span_a'],span_b=r['span_b']))
-			layers[tf]=dict(candles=candle_rows,indicators=rows,ichimoku=cloud)
+			layers[tf]=dict(candles=candle_rows,indicators=rows,ichimoku=cloud,turning_points=[p for p in points if start<=pd.Timestamp(p['confirmed_at'])<=end])
 		from backtest_sessions import BacktestSessions
 		axis_end=max([end]+[pd.Timestamp(r['time']) for layer in layers.values() for r in layer['ichimoku']])
 		axis_key=('axis',start.isoformat(),axis_end.isoformat())

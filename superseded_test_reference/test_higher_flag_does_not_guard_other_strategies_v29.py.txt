@@ -1,0 +1,4 @@
+ def test_higher_flag_does_not_guard_other_strategies(self):
+  case,p,owner,when=self.setup_side('long',**{FLAG:True});p.higher_ha_context={'CRM':(pd.DatetimeIndex([stamp('10:00')]),[1])}
+  p.books['range'].positions['CRM']=p.books[owner].positions['CRM'];p.settings.block_range_exit_on_favorable_trend=False
+  self.assertTrue(p.exit_allowed('range',p.range_event('CRM',stamp('16:00'))))

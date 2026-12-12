@@ -1,5 +1,6 @@
 """Native completed-hour trend context, independent of display selections."""
 import pandas as pd
+from working_timeframes import duration
 from chart_data import PlotOptions,ichimoku_spans
 from golden_cross_dip_recovery import build_indicator_frame
 from cross_strategy_indicators import fast_moving_average_reversed
@@ -10,10 +11,10 @@ def build_hourly_trends(raw_frames,settings,options=None):
 	options=options or PlotOptions()
 	result={}
 	for ticker,raw in raw_frames.items():
-		frame=build_indicator_frame(raw.sort_index(),settings,pd.Timedelta(hours=1))
+		frame=build_indicator_frame(raw.sort_index(),settings,duration(settings.lower_timeframe))
 		a,b=ichimoku_spans(frame)
 		frame['lower_timeframe_aligned_span_a']=a.shift(26);frame['lower_timeframe_aligned_span_b']=b.shift(26)
-		points=fast_moving_average_reversed(frame,'1h')
+		points=fast_moving_average_reversed(frame,settings.lower_timeframe)
 		result[ticker]=annotate_trend_zones(frame,points,
 			trend_cloud_condition_enabled=options.trend_cloud_condition_enabled,
 			trend_heikin_ashi_streak_condition_enabled=options.trend_heikin_ashi_streak_condition_enabled,

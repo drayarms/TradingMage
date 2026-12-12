@@ -164,9 +164,10 @@ trading_view_webhook_helpers_instance = trading_view_webhook_helpers.TradingView
 trade_records_instance = trade_records.TradeRecords(trading_view_webhook_helpers_instance)
 strategies_instance = strategies.Strategies(trading_view_webhook_helpers_instance, trade_records_instance)
 # Select the investment strategy; preserve legacy code and broker credentials.
-ACTIVE_LIVE_STRATEGY = os.getenv("ACTIVE_LIVE_STRATEGY", "range_trend_4h")
+ACTIVE_LIVE_STRATEGY = os.getenv("ACTIVE_LIVE_STRATEGY", "range_trend")
+if ACTIVE_LIVE_STRATEGY == "range_trend_4h":ACTIVE_LIVE_STRATEGY = "range_trend"  # Existing deployment configuration.
 RANGE_TREND_LIVE_ORDERS_ENABLED = os.getenv("RANGE_TREND_LIVE_ORDERS_ENABLED", "false").lower() in {"true","1","yes"}
-GOLDEN_CROSS_LIVE_ORDERS_ENABLED = False # Retired family; use range_trend_4h.
+GOLDEN_CROSS_LIVE_ORDERS_ENABLED = False # Retired family; use range_trend.
 golden_cross_settings = StrategySettings(
 	entry_trigger="buy_sell_signal",
 	cross_exit_method=os.getenv("CROSS_EXIT_METHOD", "price"),
@@ -435,7 +436,7 @@ def run_live_trailing_stop_exit_monitor() -> None:
 		if trailing_stop_exit_stop_event.is_set():
 			break
 
-		if ACTIVE_LIVE_STRATEGY == "range_trend_4h":
+		if ACTIVE_LIVE_STRATEGY == "range_trend":
 			try:range_trend_live.reconcile_exits()
 			except Exception:logger.exception("Range/trend net reconciliation failed")
 			continue
@@ -522,7 +523,7 @@ def _startup():
 
 	global trailing_stop_exit_thread
 
-	if (RANGE_TREND_LIVE_ORDERS_ENABLED if ACTIVE_LIVE_STRATEGY == "range_trend_4h" else GOLDEN_CROSS_LIVE_ORDERS_ENABLED if ACTIVE_LIVE_STRATEGY == STRATEGY_NAME else TRAILING_STOP_EXIT_ENABLED):
+	if (RANGE_TREND_LIVE_ORDERS_ENABLED if ACTIVE_LIVE_STRATEGY == "range_trend" else GOLDEN_CROSS_LIVE_ORDERS_ENABLED if ACTIVE_LIVE_STRATEGY == STRATEGY_NAME else TRAILING_STOP_EXIT_ENABLED):
 		trailing_stop_exit_thread = threading.Thread(
 			target=run_live_trailing_stop_exit_monitor,
 			name="live-trailing-stop-exit-monitor",
@@ -573,7 +574,7 @@ def process_trading_signal(symbol: str, tf: str, signal: str, event: Optional[di
 	the request/response path. Alpaca calls, market-price lookup, and strategy
 	execution happen here after the HTTP 200 response has been prepared.
 	"""
-	if ACTIVE_LIVE_STRATEGY == "range_trend_4h":
+	if ACTIVE_LIVE_STRATEGY == "range_trend":
 		if event is not None:range_trend_live.process(event)
 		trailing_stop_exit_wake_event.set()
 		return
@@ -1536,7 +1537,7 @@ async def webhook_tradingview(payload: TradingViewWebhook, background_tasks: Bac
 
 @app.get("/backtest/run")
 def run_backtest(
-	strategy_name: str = Query(default="range_trend_4h", min_length=1),
+	strategy_name: str = Query(default="range_trend", min_length=1),
 	start: str = Query(..., min_length=1),
 	end: str = Query(..., min_length=1),
 	tickers: Optional[str] = Query(default=None, description="Optional comma-separated ticker list"),
@@ -1617,8 +1618,13 @@ def run_backtest(
 	block_trend_entry_position_outside_range_zone: bool = Query(default=True),
 	exit_range_position_outside_range_zone_candles: int = Query(default=2, ge=1),
 	outside_range_zone_gradient_candles: int = Query(default=1, ge=1),
-	exit_range_turning_point_on_opposite_wickless_heikin_ashis_clinging_to_bollinger: bool = Query(default=True),
-	range_turning_point_clinging_heikin_ashi_candles: int = Query(default=2, ge=1),
+	force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger: bool = Query(default=True),
+	delay_range_turning_point_entry_on_advanced_lower_timeframe_streak: bool = Query(default=True),
+	max_price_displacement_outside_bollinger_to_bollinger_gap_ratio: float = Query(default=0.2, ge=0),
+	block_range_turning_point_exit_on_favorable_working_timeframe_streak: bool = Query(default=True),
+	working_timeframe: str = Query(default="4h"),
+	plotted_turning_points: str = Query(default="4h"),
+	block_range_turning_point_entry_on_lower_timeframe_universals: bool = Query(default=True),
 	range_turning_point_enabled: bool = Query(default=True),
 	block_range_entry_on_opposite_trend_wickless_heikin_ashi: bool = Query(default=True),
 	block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi: bool = Query(default=True),
@@ -1667,7 +1673,6 @@ def run_backtest(
 	range_sizing_high_atr_price_ratio: float = Query(default=0.05, gt=0),
 	range_sizing_min_entry_fraction: float = Query(default=0.25, gt=0),
 	range_sizing_max_entry_fraction: float = Query(default=1.0, gt=0),
-	range_bollinger_gap_similarity_ratio: float = Query(default=0.6, gt=0, le=1),
 	extreme_price_stretch_min_bollinger_gap_atr_multiple: float = Query(default=3.0, gt=0),
 	long_range_entry_filter_enabled: bool = Query(default=True),
 	short_range_entry_filter_enabled: bool = Query(default=True),
@@ -1710,10 +1715,9 @@ def run_backtest(
 	plotted_candlesticks: str = Query(default="4h"),
 	plotted_ichimoku_cloud: str = Query(default="4h"),
 	plotted_trend_and_universal_zones: str = Query(default="4h"),
-	plotted_outside_range_zone: str = Query(default="1h"),
+	plotted_outside_range_zone: str = Query(default="4h"),
 	candlestick_type: str = Query(default="regular"),
 	fast_moving_average_reversed: bool = Query(default=True),
-	fast_moving_average_reversal_timeframe: str = Query(default="4h"),
 	bollinger_period: int = Query(default=20, ge=1),
 	bollinger_std_dev: float = Query(default=2.0, gt=0),
 	max_exposure_multiple: float = Query(default=3.0, gt=0),
@@ -1723,7 +1727,7 @@ def run_backtest(
 	slow_moving_average_period: int = Query(default=200, ge=1),
 
 ):
-	"""Run or plot range_trend_4h with independent trend/range books.
+	"""Run or plot range_trend with independent trend/range books.
 
 	Trend entries use completed 4h classifications and minute-price proximity.
 	entry_strategy_precedence accepts range, trend or none. Cross-family
@@ -1732,8 +1736,9 @@ def run_backtest(
 	"""
 	try:
 		ticker_list = [item.strip() for item in tickers.split(",")] if tickers else None
-		if strategy_name == "golden_cross_dip_recovery_4h":raise ValueError("Cross strategy removed; use strategy_name=range_trend_4h")
+		if strategy_name == "golden_cross_dip_recovery_4h":raise ValueError("Cross strategy removed; use strategy_name=range_trend")
 		return backtester_instance.run(
+			block_range_entry_on_inter_range_mature_streak=block_range_entry_on_inter_range_mature_streak, block_range_entry_on_lower_timeframe_opposite_streak=block_range_entry_on_lower_timeframe_opposite_streak, block_range_entry_on_opposite_trend_wickless_heikin_ashi=block_range_entry_on_opposite_trend_wickless_heikin_ashi, block_range_turning_point_entry_on_lower_timeframe_universals=block_range_turning_point_entry_on_lower_timeframe_universals, block_range_z2_entry_on_lower_timeframe_opposite_streak=block_range_z2_entry_on_lower_timeframe_opposite_streak, block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi=block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi, block_range_z2_exit_on_favorable_trend=block_range_z2_exit_on_favorable_trend, block_range_zone2_entry_on_inter_range_mature_streak=block_range_zone2_entry_on_inter_range_mature_streak, block_trend_entry_on_inter_range_mature_streak=block_trend_entry_on_inter_range_mature_streak, block_trend_entry_on_opposite_trend_wickless_heikin_ashi=block_trend_entry_on_opposite_trend_wickless_heikin_ashi, block_trend_exit_on_favorable_trend=block_trend_exit_on_favorable_trend, enter_opposite_side_after_range_zone2_exit=enter_opposite_side_after_range_zone2_exit, force_range_exit_outside_lower_timeframe_bollinger=force_range_exit_outside_lower_timeframe_bollinger, force_range_z2_exit_outside_lower_timeframe_bollinger=force_range_z2_exit_outside_lower_timeframe_bollinger, max_exposure_multiple=max_exposure_multiple, plotted_turning_points=plotted_turning_points, range_turning_point_enabled=range_turning_point_enabled, second_chance_range_z2_entry=second_chance_range_z2_entry, force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger=force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger, delay_range_turning_point_entry_on_advanced_lower_timeframe_streak=delay_range_turning_point_entry_on_advanced_lower_timeframe_streak, max_price_displacement_outside_bollinger_to_bollinger_gap_ratio=max_price_displacement_outside_bollinger_to_bollinger_gap_ratio, block_range_turning_point_exit_on_favorable_working_timeframe_streak=block_range_turning_point_exit_on_favorable_working_timeframe_streak, working_timeframe=working_timeframe,
 			alpaca_api=MARKET_DATA_API,
 			strategy_name=strategy_name,
 			start=start,
@@ -1783,7 +1788,7 @@ def run_backtest(
 			range_sizing_high_atr_price_ratio=range_sizing_high_atr_price_ratio,
 			range_sizing_min_entry_fraction=range_sizing_min_entry_fraction,
 			range_sizing_max_entry_fraction=range_sizing_max_entry_fraction,
-			range_bollinger_gap_similarity_ratio=range_bollinger_gap_similarity_ratio,
+			
 			extreme_price_stretch_min_bollinger_gap_atr_multiple=extreme_price_stretch_min_bollinger_gap_atr_multiple,
 			long_range_entry_filter_enabled=long_range_entry_filter_enabled,
 			short_range_entry_filter_enabled=short_range_entry_filter_enabled,
@@ -1829,7 +1834,7 @@ def run_backtest(
 			plotted_outside_range_zone=plotted_outside_range_zone,
 			candlestick_type=candlestick_type,
 			fast_moving_average_reversed=fast_moving_average_reversed,
-			fast_moving_average_reversal_timeframe=fast_moving_average_reversal_timeframe,
+			
 			bollinger_period=bollinger_period,
 			bollinger_std_dev=bollinger_std_dev,
 			fast_moving_average_type=fast_moving_average_type, fast_moving_average_period=fast_moving_average_period,
@@ -1845,7 +1850,7 @@ def run_backtest(
 
 @app.get("/backtest/plot")
 def plot_backtest(
-	strategy_name: str = Query(default="range_trend_4h", min_length=1),
+	strategy_name: str = Query(default="range_trend", min_length=1),
 	start: str = Query(..., min_length=1),
 	end: str = Query(..., min_length=1),
 	tickers: Optional[str] = Query(
@@ -1937,8 +1942,13 @@ def plot_backtest(
 	block_trend_entry_position_outside_range_zone: bool = Query(default=True),
 	exit_range_position_outside_range_zone_candles: int = Query(default=2, ge=1),
 	outside_range_zone_gradient_candles: int = Query(default=1, ge=1),
-	exit_range_turning_point_on_opposite_wickless_heikin_ashis_clinging_to_bollinger: bool = Query(default=True),
-	range_turning_point_clinging_heikin_ashi_candles: int = Query(default=2, ge=1),
+	force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger: bool = Query(default=True),
+	delay_range_turning_point_entry_on_advanced_lower_timeframe_streak: bool = Query(default=True),
+	max_price_displacement_outside_bollinger_to_bollinger_gap_ratio: float = Query(default=0.2, ge=0),
+	block_range_turning_point_exit_on_favorable_working_timeframe_streak: bool = Query(default=True),
+	working_timeframe: str = Query(default="4h"),
+	plotted_turning_points: str = Query(default="4h"),
+	block_range_turning_point_entry_on_lower_timeframe_universals: bool = Query(default=True),
 	range_turning_point_enabled: bool = Query(default=True),
 	block_range_entry_on_opposite_trend_wickless_heikin_ashi: bool = Query(default=True),
 	block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi: bool = Query(default=True),
@@ -1987,7 +1997,6 @@ def plot_backtest(
 	range_sizing_high_atr_price_ratio: float = Query(default=0.05, gt=0),
 	range_sizing_min_entry_fraction: float = Query(default=0.25, gt=0),
 	range_sizing_max_entry_fraction: float = Query(default=1.0, gt=0),
-	range_bollinger_gap_similarity_ratio: float = Query(default=0.6, gt=0, le=1),
 	extreme_price_stretch_min_bollinger_gap_atr_multiple: float = Query(default=3.0, gt=0),
 	long_range_entry_filter_enabled: bool = Query(default=True),
 	short_range_entry_filter_enabled: bool = Query(default=True),
@@ -2030,10 +2039,9 @@ def plot_backtest(
 	plotted_candlesticks: str = Query(default="4h"),
 	plotted_ichimoku_cloud: str = Query(default="4h"),
 	plotted_trend_and_universal_zones: str = Query(default="4h"),
-	plotted_outside_range_zone: str = Query(default="1h"),
+	plotted_outside_range_zone: str = Query(default="4h"),
 	candlestick_type: str = Query(default="regular"),
 	fast_moving_average_reversed: bool = Query(default=True),
-	fast_moving_average_reversal_timeframe: str = Query(default="4h"),
 	bollinger_period: int = Query(default=20, ge=1),
 	bollinger_std_dev: float = Query(default=2.0, gt=0),
 	max_exposure_multiple: float = Query(default=3.0, gt=0),
@@ -2055,7 +2063,7 @@ def plot_backtest(
 	lux_algo_symbols1d: Optional[bool] = Query(default=None, description="Override Lux Algo 1d markers; omitted inherits lux_algo_symbols"),
 
 ):
-	"""Run or plot range_trend_4h with independent trend/range books.
+	"""Run or plot range_trend with independent trend/range books.
 
 	Trend entries use completed 4h classifications and minute-price proximity.
 	entry_strategy_precedence accepts range, trend or none. Cross-family
@@ -2069,8 +2077,9 @@ def plot_backtest(
 			else None
 		)
 
-		if strategy_name == "golden_cross_dip_recovery_4h":raise ValueError("Cross strategy removed; use strategy_name=range_trend_4h")
+		if strategy_name == "golden_cross_dip_recovery_4h":raise ValueError("Cross strategy removed; use strategy_name=range_trend")
 		result = backtester_instance.run(
+			block_range_entry_on_inter_range_mature_streak=block_range_entry_on_inter_range_mature_streak, block_range_entry_on_lower_timeframe_opposite_streak=block_range_entry_on_lower_timeframe_opposite_streak, block_range_entry_on_opposite_trend_wickless_heikin_ashi=block_range_entry_on_opposite_trend_wickless_heikin_ashi, block_range_turning_point_entry_on_lower_timeframe_universals=block_range_turning_point_entry_on_lower_timeframe_universals, block_range_z2_entry_on_lower_timeframe_opposite_streak=block_range_z2_entry_on_lower_timeframe_opposite_streak, block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi=block_range_z2_entry_on_opposite_trend_wickless_heikin_ashi, block_range_z2_exit_on_favorable_trend=block_range_z2_exit_on_favorable_trend, block_range_zone2_entry_on_inter_range_mature_streak=block_range_zone2_entry_on_inter_range_mature_streak, block_trend_entry_on_inter_range_mature_streak=block_trend_entry_on_inter_range_mature_streak, block_trend_entry_on_opposite_trend_wickless_heikin_ashi=block_trend_entry_on_opposite_trend_wickless_heikin_ashi, block_trend_exit_on_favorable_trend=block_trend_exit_on_favorable_trend, enter_opposite_side_after_range_zone2_exit=enter_opposite_side_after_range_zone2_exit, force_range_exit_outside_lower_timeframe_bollinger=force_range_exit_outside_lower_timeframe_bollinger, force_range_z2_exit_outside_lower_timeframe_bollinger=force_range_z2_exit_outside_lower_timeframe_bollinger, max_exposure_multiple=max_exposure_multiple, plotted_turning_points=plotted_turning_points, range_turning_point_enabled=range_turning_point_enabled, second_chance_range_z2_entry=second_chance_range_z2_entry, force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger=force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger, delay_range_turning_point_entry_on_advanced_lower_timeframe_streak=delay_range_turning_point_entry_on_advanced_lower_timeframe_streak, max_price_displacement_outside_bollinger_to_bollinger_gap_ratio=max_price_displacement_outside_bollinger_to_bollinger_gap_ratio, block_range_turning_point_exit_on_favorable_working_timeframe_streak=block_range_turning_point_exit_on_favorable_working_timeframe_streak, working_timeframe=working_timeframe,
 			alpaca_api=MARKET_DATA_API,
 			strategy_name=strategy_name,
 			start=start,
@@ -2120,7 +2129,7 @@ def plot_backtest(
 			range_sizing_high_atr_price_ratio=range_sizing_high_atr_price_ratio,
 			range_sizing_min_entry_fraction=range_sizing_min_entry_fraction,
 			range_sizing_max_entry_fraction=range_sizing_max_entry_fraction,
-			range_bollinger_gap_similarity_ratio=range_bollinger_gap_similarity_ratio,
+			
 			extreme_price_stretch_min_bollinger_gap_atr_multiple=extreme_price_stretch_min_bollinger_gap_atr_multiple,
 			long_range_entry_filter_enabled=long_range_entry_filter_enabled,
 			short_range_entry_filter_enabled=short_range_entry_filter_enabled,
@@ -2167,7 +2176,7 @@ def plot_backtest(
 			candlestick_type=candlestick_type,
 			prepare_plot_data=True,
 			fast_moving_average_reversed=fast_moving_average_reversed,
-			fast_moving_average_reversal_timeframe=fast_moving_average_reversal_timeframe,
+			
 			bollinger_period=bollinger_period,
 			bollinger_std_dev=bollinger_std_dev,
 			fast_moving_average_type=fast_moving_average_type, fast_moving_average_period=fast_moving_average_period,

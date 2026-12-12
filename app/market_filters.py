@@ -41,10 +41,9 @@ def _annotate_normal_market_conditions(frame, stretch_multiple, gap_similarity_r
 	if frame.empty: return frame
 	ema=frame.close.ewm(span=9,adjust=False,min_periods=9).mean()
 	frame['dema9']=2*ema-ema.ewm(span=9,adjust=False,min_periods=9).mean()
-	last_upper_gap=last_lower_gap=lower_dema=upper_dema=peak=trough=None
-	width_valid=False
+	lower_dema=upper_dema=peak=trough=None
 	active=False; outside_red=outside_green=False; cycle=None; type2=False; cycle_id=None; established_at=None; reference=None; cursor=0; events=[]
-	if native_settings is not None and timeframe in ('1h','4h') and 'fast_moving_average' in frame:
+	if native_settings is not None and timeframe in ('1m','5m','15m','1h','4h','1d') and 'fast_moving_average' in frame:
 		from cross_strategy_indicators import fast_moving_average_reversed
 		from universal_plot_zones import annotate_universal_zones
 		from range_outside_zone import annotate_outside_range_candles
@@ -65,20 +64,16 @@ def _annotate_normal_market_conditions(frame, stretch_multiple, gap_similarity_r
 		near_upper=ready and approaching_band(row.close,row._asdict(),'bollinger_upper',prior,bollinger_proximity_atr_multiple,getattr(native_settings,'range_bollinger_projection_candles',1))
 		near_lower=ready and approaching_band(row.close,row._asdict(),'bollinger_lower',prior,bollinger_proximity_atr_multiple,getattr(native_settings,'range_bollinger_projection_candles',1))
 		if getattr(row,'universal_peak',False):
-			last_lower_gap=None;width_valid=False;active=False
+			active=False
 			if not type2 and (previous is None or not getattr(previous,'universal_peak',False)):cycle='lower';type2=False;cycle_id=pd.Timestamp(row.completed_at).isoformat();established_at=None;visited=False;released=False
 		if getattr(row,'universal_trough',False):
-			last_upper_gap=None;width_valid=False;active=False
+			active=False
 			if not type2 and (previous is None or not getattr(previous,'universal_trough',False)):cycle='upper';type2=False;cycle_id=pd.Timestamp(row.completed_at).isoformat();established_at=None;visited=False;released=False
 		reset_upper=getattr(row,'universal_trough',False);reset_lower=getattr(row,'universal_peak',False)
 		if near_upper and not reset_upper:
-			width_valid=last_lower_gap is not None and gap_similarity_ratio<=gap/last_lower_gap<=1/gap_similarity_ratio
-			last_upper_gap=gap
 			upper_dema=row.dema9 if finite(row.dema9) else None
 			trough=None
 		if near_lower and not reset_lower:
-			width_valid=last_upper_gap is not None and gap_similarity_ratio<=gap/last_upper_gap<=1/gap_similarity_ratio
-			last_lower_gap=gap
 			lower_dema=row.dema9 if finite(row.dema9) else None
 			peak=None
 		cling=False
@@ -87,7 +82,7 @@ def _annotate_normal_market_conditions(frame, stretch_multiple, gap_similarity_r
 				(row.low<lower or previous.low<previous.bollinger_lower)) or (
 				row.close>row.open and previous.close>previous.open and
 				(row.high>upper or previous.high>previous.bollinger_upper))
-		ranging=ready and width_valid
+		ranging=False # Assigned exclusively by annotate_streak_ranges below.
 		bullish=lower_cusp and ready and gap>=min_stretch_gap_atr_multiple*atr and slow<upper and row.close>=(upper+lower)/2+stretch_multiple*atr
 		bearish=upper_cusp and ready and gap>=min_stretch_gap_atr_multiple*atr and slow>lower and row.close<=(upper+lower)/2-stretch_multiple*atr
 		ranging=bool(ranging) # Extreme stretches no longer exclude normal ranges.
@@ -97,8 +92,8 @@ def _annotate_normal_market_conditions(frame, stretch_multiple, gap_similarity_r
 			count=getattr(native_settings,'exit_range_position_outside_range_zone_candles',2)
 			outside_red=outside_range_condition('long',context,count) or (outside_red and outside_range_continuation('long',context))
 			outside_green=outside_range_condition('short',context,count) or (outside_green and outside_range_continuation('short',context))
-			if outside_red: last_upper_gap=None;width_valid=False;ranging=False
-			if outside_green: last_lower_gap=None;width_valid=False;ranging=False
+			if outside_red:ranging=False
+			if outside_green:ranging=False
 			while cursor<len(events) and events[cursor][0]<=pd.Timestamp(row.completed_at).value:
 				reference=frame.loc[events[cursor][1]];cursor+=1
 			if type2:
@@ -135,8 +130,12 @@ def _annotate_normal_market_conditions(frame, stretch_multiple, gap_similarity_r
 
 def annotate_market_conditions(*args,**kwargs):
 	frame=_annotate_normal_market_conditions(*args,**kwargs)
+	from types import SimpleNamespace
+	from range_zone_definition import annotate_streak_ranges
+	settings=kwargs.get('native_settings') or SimpleNamespace(bollinger_proximity_atr_multiple=kwargs.get('bollinger_proximity_atr_multiple',.2),range_bollinger_projection_candles=1)
+	frame=annotate_streak_ranges(frame,settings)
 	settings=kwargs.get('native_settings');tf=kwargs.get('timeframe','4h')
-	if frame.empty or settings is None or tf not in ('1h','4h') or 'fast_moving_average' not in frame:return frame
+	if frame.empty or settings is None or tf not in ('1m','5m','15m','1h','4h','1d') or 'fast_moving_average' not in frame:return frame
 	from cross_strategy_indicators import fast_moving_average_reversed
 	from range_z2_signals import annotate_range_z2
 	points=kwargs.get('turning_points',args[5] if len(args)>5 else None)

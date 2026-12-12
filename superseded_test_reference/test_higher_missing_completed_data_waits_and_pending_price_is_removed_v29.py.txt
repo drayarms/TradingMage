@@ -1,0 +1,6 @@
+ def test_higher_missing_completed_data_waits_and_pending_price_is_removed(self):
+  case,p,owner,when=self.setup_side('long',**{FLAG:True});event=dict(p.range_event('CRM',stamp('16:00')),exit_reason='turning_point_favorable_ha_streak_ended',_limit_fill=True,_execution_fill_price=999)
+  self.assertFalse(p.exit_allowed(owner,event));saved=p.blocked_exit_intents[owner,'CRM'][0]
+  self.assertNotIn('_execution_fill_price',saved);self.assertNotIn('_limit_fill',saved)
+  p.settings.block_range_turning_point_exit_on_favorable_working_timeframe_streak=False
+  self.assertTrue(p.exit_allowed(owner,event))

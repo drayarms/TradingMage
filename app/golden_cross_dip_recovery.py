@@ -2,6 +2,7 @@
 from dataclasses import dataclass, asdict
 import math
 import pandas as pd
+from working_timeframes import from_duration
 from market_filters import annotate_market_conditions, entry_filter_reason, MARKET_FIELDS
 
 STRATEGY_NAME = 'golden_cross_dip_recovery_4h'
@@ -219,9 +220,11 @@ def build_indicator_frame(bars, settings, bar_duration=None):
 	band_std = frame.close.rolling(settings.bollinger_period, min_periods=settings.bollinger_period).std(ddof=0)
 	frame['bollinger_upper'] = band_mid + settings.bollinger_std_dev * band_std
 	frame['bollinger_lower'] = band_mid - settings.bollinger_std_dev * band_std
-	frame['completed_at'] = frame.index+(bar_duration if bar_duration is not None else pd.Timedelta(hours=4))
+	frame['completed_at'] = pd.to_datetime(frame['completed_at'],utc=True) if 'completed_at' in frame else frame.index+(bar_duration if bar_duration is not None else pd.Timedelta(hours=4))
+	from turning_point_lower_filters import annotate_advanced_streaks
+	frame=annotate_advanced_streaks(frame)
 	from cross_entry_policy import attach_cross_entry_context
-	return attach_cross_entry_context(annotate_market_conditions(attach_entry_cross_references(frame), settings.extreme_price_stretch_atr_multiple, settings.range_bollinger_gap_similarity_ratio, settings.extreme_price_stretch_min_bollinger_gap_atr_multiple, settings.range_max_atr_to_bollinger_gap_ratio, bollinger_proximity_atr_multiple=settings.bollinger_proximity_atr_multiple,native_settings=settings,timeframe="1h" if bar_duration==pd.Timedelta(hours=1) else "4h" if bar_duration is None or bar_duration==pd.Timedelta(hours=4) else "other"))
+	return attach_cross_entry_context(annotate_market_conditions(attach_entry_cross_references(frame), settings.extreme_price_stretch_atr_multiple, settings.range_bollinger_gap_similarity_ratio, settings.extreme_price_stretch_min_bollinger_gap_atr_multiple, settings.range_max_atr_to_bollinger_gap_ratio, bollinger_proximity_atr_multiple=settings.bollinger_proximity_atr_multiple,native_settings=settings,timeframe=from_duration(bar_duration or pd.Timedelta(hours=4))))
 
 
 def attach_entry_cross_references(frame):
