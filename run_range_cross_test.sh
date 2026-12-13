@@ -7,7 +7,7 @@ bash ./run_local_endpoint.sh plot \
 	range_zone_2_strategy_enabled=false \
 	range_turning_point_enabled=true \
 	force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger=true \
-	delay_range_turning_point_entry_on_advanced_lower_timeframe_streak=false \
+	delay_range_turning_point_entry_on_advanced_lower_timeframe_streak=true \
 	block_range_turning_point_exit_on_favorable_working_timeframe_streak=true \
 	max_price_displacement_outside_bollinger_to_bollinger_gap_ratio=0.2 \
 	block_range_turning_point_entry_on_lower_timeframe_universals=false \
