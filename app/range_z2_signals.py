@@ -1,4 +1,5 @@
 """Anchor Zone 2: ordered universal/outside-zone events and causal gradients."""
+from three_gradient_rules import three_gradient_kind
 import math
 import pandas as pd
 from range_outside_zone import annotate_outside_range_zones
@@ -50,10 +51,11 @@ def gradient_block_reason(side,row,settings):
     a,b,c=(row.get('range_z2_'+k+'_gradient') for k in ('upper','lower','fast'))
     if not row.get('range_z2_gradient_reference_valid') or not finite(a,b,c):return 'range_z2_insufficient_gradient_history'
     m=settings.min_gradient_multiplier_to_establish_full_3_gradient_trend
-    if side=='long':all_three=a<0 and b<0 and c<0;dominant,other=abs(a),abs(b);two=b<0 and c<0 and a>=0
-    else:all_three=a>0 and b>0 and c>0;dominant,other=abs(b),abs(a);two=a>0 and c>0 and b<=0
-    if flags[0] and all_three:return 'range_z2_full_three_gradients'
-    if flags[1] and all_three and dominant<m*other:return 'range_z2_partial_three_gradients'
+    if side=='long':two=b<0 and c<0 and a>=0
+    else:two=a>0 and c>0 and b<=0
+    kind=three_gradient_kind(a,b,c,m)
+    if flags[0] and kind==('negative_full' if side=='long' else 'positive_full'):return 'range_z2_full_three_gradients'
+    if flags[1] and kind==('negative_partial' if side=='long' else 'positive_partial'):return 'range_z2_partial_three_gradients'
     if flags[2] and two:return 'range_z2_two_gradients'
     return None
 
@@ -67,9 +69,9 @@ def entry_allowed(side,price,row,state,adding,settings):
     fraction=getattr(getattr(settings,'range_zone_options',None),'trend_cloud_fast_ma_band_gap_fraction',.4)
     return (price<fast or fast<=lower+fraction*(upper-lower)) if side=='long' else (price>fast or fast>=upper-fraction*(upper-lower))
 
-def streak_gradient_exit(side,row,entry_time=None):
+def streak_gradient_exit(side,row,entry_time=None,multiplier=.5):
     if not row.get('range_z2_favorable_'+side+'_break',False):return None
     if entry_time is not None and pd.Timestamp(row['completed_at'])<=pd.Timestamp(entry_time):return None
     grads=[row.get('range_z2_'+k+'_gradient') for k in ('upper','lower','fast')]
-    if row.get('range_z2_gradient_reference_valid') and finite(*grads) and all(v<0 if side=='long' else v>0 for v in grads):return 'favorable_streak_end_adverse_gradients'
+    if row.get('range_z2_gradient_reference_valid') and finite(*grads) and three_gradient_kind(*grads,multiplier)==('negative_full' if side=='long' else 'positive_full'):return 'favorable_streak_end_adverse_gradients'
     return None

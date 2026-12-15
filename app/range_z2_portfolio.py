@@ -54,7 +54,7 @@ class RangeZone2Policy:
         if not entries:
             if position is None:return
             reason=range_exit_reason(position.side,market,self.rows[ticker],index,projection_candles=self.settings.range_bollinger_projection_candles,proximity_atr_multiple=self.settings.bollinger_proximity_atr_multiple)
-            reason=reason or streak_gradient_exit(position.side,row,getattr(position,'entry_time',None))
+            reason=reason or streak_gradient_exit(position.side,row,getattr(position,'entry_time',None),self.settings.min_gradient_multiplier_to_establish_full_3_gradient_trend)
             if reason and self.bt._close_position(book,dict(event,exit_reason='range_zone_2_'+reason)):
                 if book.trade_events:book.trade_events[-1]['exit_reason']='range_zone_2_'+reason
                 self.sync(owner)

@@ -38,7 +38,12 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			if pd.Timestamp(when)>=order['expires']:self.finish(key,when,'expired');continue
 			if order['exit_order'] and position is not order['position']:self.finish(key,when,'cancelled_stale_position');continue
 			if not order['exit_order'] and owner in TURNING_OWNERS:
-				if not any(p['id']==order['event'].get('_turning_point_range_id') for p in self.p.turning_point_candidates(owner,ticker,when)):
+				if order['event'].get('_turning_point_second_chance'):
+					cycle=self.p.turning_retry_cycle(ticker,when)
+					if cycle is not None and order['event'].get('_turning_point_second_chance')=='winning':cycle=cycle['winning_cycles'].get(order['side'])
+					valid=cycle is not None and cycle['id']==order['event'].get('_turning_point_range_id')
+				else:valid=any(p['id']==order['event'].get('_turning_point_range_id') for p in self.p.turning_point_candidates(owner,ticker,when))
+				if not valid:
 					self.finish(key,when,'cancelled_turning_point_already_filled_or_invalid');continue
 			if not order['exit_order'] and owner=='range_zone_2':
 				_,row=self.p.context(ticker,when)
@@ -72,7 +77,7 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 			else:
 				qty=order['qty']
 				if owner in LOWER_OWNERS:qty=self.p.lower_quantity(owner,ticker,order['limit'])
-				elif owner=='range_zone_2' or owner in TURNING_OWNERS:qty=self.p.base/order['limit']
+				elif owner in {'range','range_zone_2'} or owner in TURNING_OWNERS:qty=self.p.base/order['limit']
 				elif owner.startswith('trend_'):qty=self.p.trend_quantity(owner,ticker,order['limit'])
 				else:qty=min(qty,max(0.,self.p.base*self.p.settings.max_exposure_multiple-self.p.range_exposure(ticker,order['limit'],order['side']))/order['limit'])
 				if qty<=0:self.finish(key,when,'cancelled_exposure_cap');continue
@@ -93,7 +98,7 @@ class RangeTrendLimitOrders(ExtendedLimitOrders):
 				if filled and owner=='range_zone_2':self.p.range_z2_filled(ticker,event)
 				if filled and owner=='range':
 					index,_=self.p.context(ticker,when);self.p.last_range_entry[ticker,order['side']]=index
-					if event.get('_outside_range_exception'):self.p.outside_exception_filled(ticker,order['side'],event['_outside_range_exception'])
+					self.p.normal_range_filled(ticker,order['side'],event)
 			if filled:
 				volume_left[volume_key]=available-qty-replacement_qty
 				book.trade_events[-1].update(entry_trigger=event.get('entry_trigger'),signal_time=order['event']['time'],exit_reason=event.get('exit_reason'),order_type='limit',limit_price=order['limit'])

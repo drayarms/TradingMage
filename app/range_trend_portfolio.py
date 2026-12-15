@@ -1,3 +1,5 @@
+from normal_range_rules import NormalRangeRulesPolicy
+from turning_point_trendy_conditions import annotate_trendy_conditions
 """Independent virtual inventory books, with family-level precedence."""
 import pandas as pd
 from strategy_portfolio import StrategyPortfolio
@@ -14,6 +16,8 @@ FORCED_TREND_EXIT_REASONS=frozenset({'range_lower_timeframe_bollinger_breach','r
 from outside_range_entry_exception import OutsideRangeEntryException
 from range_z2_portfolio import RangeZone2Policy
 
+from turning_point_emergency import TurningPointEmergencyPolicy,annotate_inter_range_history
+from turning_point_second_chance import TurningPointSecondChancePolicy
 from turning_point_lower_filters import TurningPointLowerFilters
 from turning_point_range import TurningPointRangePolicy,OWNERS as TURNING_OWNERS,turning_point_events,attach_turning_point_ha
 from anchor_entry_guards import AnchorEntryGuards
@@ -22,14 +26,21 @@ from anchor_trend_policy import AnchorTrendPolicy,attach_anchor_trend_streaks
 from lower_range_filters import LowerRangeFilters
 from lower_gradient_trends import LowerGradientTrendPolicy
 
-class RangeTrendPortfolio(TurningPointLowerFilters,TurningPointRangePolicy,AnchorEntryGuards,SecondChanceRangeZ2Policy,AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
-	def __init__(self,bt,settings,state,frames,base,turning_point_start=None):
+class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,TurningPointSecondChancePolicy,TurningPointLowerFilters,TurningPointRangePolicy,AnchorEntryGuards,SecondChanceRangeZ2Policy,AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
+	def __init__(self,bt,settings,state,frames,base,turning_point_start=None,trendy_cross_states=None):
 		from backtester import SimState
 		from cross_strategy_indicators import fast_moving_average_reversed
 		from range_z2_signals import annotate_range_z2
-		frames={ticker:attach_turning_point_ha(frame) for ticker,frame in frames.items()}
+		frames={ticker:annotate_trendy_conditions(annotate_inter_range_history(attach_turning_point_ha(frame)),(trendy_cross_states or {}).get(ticker)) for ticker,frame in frames.items()}
+		self.trendy_cross_states={ticker:frame.attrs.get('tp_trendy_cross_state') for ticker,frame in frames.items()}
 		self.normal_range_runtime={}
+		self.normal_range_visits={}
 		self.normal_range_observations={}
+		self.turning_point_second_chances={}
+		self.turning_point_entry_episodes={}
+		self.turning_point_emergency_states={}
+		self.turning_point_emergency_snapshots=[]
+		self.turning_point_emergency_exit_events=[]
 		self.turning_point_cloud_states={}
 		self.turning_point_lower_indexes={}
 		self.turning_point_delay_snapshots={}
@@ -228,7 +239,10 @@ class RangeTrendPortfolio(TurningPointLowerFilters,TurningPointRangePolicy,Ancho
 	def outside_exit_owners(self,owner):
 		return ('trend_long','trend_short') if owner=='trend' else (owner,)
 	def position_closed(self,owner,ticker,when):
-		if owner in TURNING_OWNERS:self.turning_point_cloud_states.pop((owner,ticker),None)
+		if owner in TURNING_OWNERS:
+			self.record_turning_point_exit_fill(owner,ticker,when)
+			self.turning_point_cloud_states.pop((owner,ticker),None)
+			self.turning_point_emergency_states.pop((owner,ticker),None)
 		super().position_closed(owner,ticker,when)
 		self.adverse_exit_armed.discard((owner,ticker))
 		if owner=='range':self.outside_exception_positions.pop(ticker,None)
@@ -243,28 +257,10 @@ class RangeTrendPortfolio(TurningPointLowerFilters,TurningPointRangePolicy,Ancho
 		# its FMA approach. Owner-specific HA blockers can defer execution.
 		# Arm every class before evaluating any member, independent of book order.
 		for owner,flags in OUTSIDE_RANGE_FLAGS.items():
+			if owner=='range':continue
 			position=self.books[owner].positions.get(ticker)
-			if self.active(owner) and position is not None and getattr(self.settings,flags[0]) and self.outside_range_condition(ticker,position.side,when) and not (owner=='range' and self.outside_exception_exempt(ticker,position.side,when)):
+			if self.active(owner) and position is not None and getattr(self.settings,flags[0]) and self.outside_range_condition(ticker,position.side,when):
 				self.outside_exit_armed.setdefault((ticker,owner),True)
-		# Normal-range outside-zone requests bypass FMA approach; its favorable HA blocker still applies.
-		owner='range';key=(owner,ticker);book=self.books[owner]
-		pending=self.limit_orders.pending.get(key)
-		if pending and not pending['exit_order'] and self.outside_range_entry_reason(owner,ticker,pending['side'],when):self.limit_orders.finish(key,when,'cancelled_position_outside_range_zone')
-		if self.active(owner) and ticker in book.positions and self.settings.force_exit_range_position_outside_range_zone and self.outside_exit_armed.get((ticker,owner)):
-			reason='range_position_outside_range_zone'
-			position=book.positions[ticker]
-			episode=self.outside_episode(ticker,position.side,when)
-			if episode:self.outside_forced_exit_candidates.setdefault(ticker,dict(side=position.side,episode=episode))
-			pending=self.limit_orders.pending.get(key);closed=self.limit_orders.closed_exit_intents.get(key)
-			already=(pending and pending['exit_order'] and pending['event'].get('exit_reason')==reason) or (closed and closed[0].get('exit_reason')==reason)
-			self.blocked_exit_intents.pop(key,None)
-			if not already:
-				if pending:self.limit_orders.finish(key,when,'superseded_by_'+reason)
-				self.limit_orders.closed_exit_intents.pop(key,None)
-				event=dict(self.range_event(ticker,when),exit_reason=reason)
-				if self.bt._close_position(book,event):
-					if book.trade_events:book.trade_events[-1]['exit_reason']=reason
-					self.sync(owner)
 		for owner,flags in OUTSIDE_RANGE_FLAGS.items():
 			if owner=='range':continue
 			if not self.active(owner):continue
@@ -364,6 +360,7 @@ class RangeTrendPortfolio(TurningPointLowerFilters,TurningPointRangePolicy,Ancho
 		if not self.active(owner) or not self.bt._execution_session_allowed(self.books[owner],event['received_dt']):return False
 		if (owner,ticker) in self.limit_orders.pending and not event.get('_limit_fill'):return False
 		if owner in TURNING_OWNERS:return self.prepare_turning_point_range_entry(owner,ticker,side,event)
+		if owner=='range':return self.prepare_normal_range_entry(ticker,side,event)
 		if self.books[owner].last_exit_time_by_ticker.get(ticker)==event['received_dt'] and not (owner=='range_zone_2' and (event.get('_range_z2_second_chance') or event.get('_range_z2_opposite'))):return False
 		own=self.books[owner].positions.get(ticker)
 		if own and own.side!=side:return False
@@ -380,23 +377,11 @@ class RangeTrendPortfolio(TurningPointLowerFilters,TurningPointRangePolicy,Ancho
 			decision=self.anchor_trend_decision(owner,ticker,event['received_dt'],price)
 			if not decision or decision[1]!=event.get('_trend_reversal_id'):return False
 			if not self.entry_precedence_available(owner,ticker):return False
-		else:
-			index,row=self.context(ticker,event['received_dt']);last=self.last_range_entry.get((ticker,side))
-			if last is not None and (index is None or index-last<2):return False
-			if row is None or (not event.get('_outside_range_exception') and not row.get('ranging_market',False)):return False
-			if owner=='range' and event.get('_limit_fill') and not event.get('_outside_range_exception'):
-				from range_strategy import range_entry_side
-				if range_entry_side(event.get('_execution_fill_price',event.get('price')),row,proximity_atr_multiple=self.settings.bollinger_proximity_atr_multiple,previous=self.rows[ticker][index-2] if index>=2 else None,projection_candles=getattr(self.settings,'range_bollinger_projection_candles',1))!=side:return False
-			if not event.get('_outside_range_exception') and self.entry_zone_reason(side,ticker,event['received_dt'],owner):
-				if self.outside_range_entry_reason(owner,ticker,side,event['received_dt']):self.record_outside_attempt(ticker,side,event)
-				return False
-		if owner=='range' and event.get('_outside_range_exception') and not self.outside_exception_valid(ticker,side,event):return False
 		return self.precedence_allowed(owner,ticker,event)
 	def process_range(self,ticker,when,entries=False):
 		self.process_turning_point_range(ticker,when,entries)
 		self.process_range_zone_2(ticker,when,entries)
-		if entries and self.process_outside_exception_entry(ticker,when):return
-		if entries or not self.process_adverse_exit('range',ticker,when):self.process_range_book('range',ticker,when,entries)
+		self.process_normal_range(ticker,when,entries)
 
 	def process_adverse_exit(self,owner,ticker,when):
 		from range_zone_2_policy import adverse_trigger,ha_releases

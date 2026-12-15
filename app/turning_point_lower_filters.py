@@ -3,7 +3,9 @@ import copy,math
 import pandas as pd
 from chart_data import heikin_ashi
 
-CLOUD_EXIT_FLAG='force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger'
+CLOUD_EXIT_LONG_FLAG='force_range_turning_point_exit_long_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger'
+CLOUD_EXIT_SHORT_FLAG='force_range_turning_point_exit_short_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger'
+CLOUD_EXIT_FLAGS={'long':CLOUD_EXIT_LONG_FLAG,'short':CLOUD_EXIT_SHORT_FLAG}
 DELAY_FLAG='delay_range_turning_point_entry_on_advanced_lower_timeframe_streak'
 TERMINAL_FIELDS=('strong_green_streak_terminal','strong_red_streak_terminal')
 DELAY_FIELDS=('advanced_streak_long_entry_delayed','advanced_streak_short_entry_delayed')
@@ -60,6 +62,8 @@ def cloud_exit_step(state,gap):
 
 
 class TurningPointLowerFilters:
+    def cloud_exit_enabled(self,side):return getattr(self.settings,CLOUD_EXIT_FLAGS[side])
+
     def turning_lower_times(self,ticker,frame):
         cached=self.turning_point_lower_indexes.get(ticker)
         if cached is None or cached[0] is not frame:
@@ -98,6 +102,7 @@ class TurningPointLowerFilters:
         return state
 
     def lower_cloud_exit_reason(self,owner,ticker,position,when):
+        if not self.cloud_exit_enabled(position.side):return None
         state=self.turning_cloud_state(owner,ticker,position)
         if state is None:return None
         frame=self.hourly_trend_context.get(ticker)

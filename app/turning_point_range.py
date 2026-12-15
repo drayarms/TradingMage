@@ -76,6 +76,7 @@ class TurningPointRangePolicy:
     def turning_point_exit_allowed(self,owner,event):
         key=(owner,event['ticker']);position=self.books[owner].positions.get(event['ticker'])
         if position is None:return True
+        if self.emergency_exit_event(owner,event,position) is not None:return True
         if self.displacement_exit_event(owner,event,position) is not None:return True
         if not self.settings.block_range_turning_point_exit_on_favorable_working_timeframe_streak:return True
         color=self.turning_point_ha_color(event['ticker'],event['received_dt'])
@@ -120,6 +121,12 @@ class TurningPointRangePolicy:
     def prepare_turning_point_range_entry(self,owner,ticker,side,event):
         expected='long' if owner==OWNERS[0] else 'short'
         if side!=expected or self.settings.strategy_mode not in ('both','golden_cross' if side=='long' else 'death_cross'):return False
+        if self.emergency_latched(owner,ticker,self.books[owner].positions.get(ticker)):return False
+        if getattr(self.settings,'block_range_turning_point_entry_on_opposing_trendy_conditions',True):
+            from turning_point_trendy_conditions import trendy_entry_block_reason
+            _,row=self.context(ticker,event['received_dt'])
+            if trendy_entry_block_reason(side,event.get('_decision_price',event.get('price')),row):return False
+        if event.get('_turning_point_second_chance'):return self.prepare_turning_point_second_chance(owner,ticker,side,event)
         if not any(p['id']==event.get('_turning_point_range_id') for p in self.turning_point_candidates(owner,ticker,event['received_dt'])):return False
         point=next(p for p in self.turning_point_candidates(owner,ticker,event['received_dt']) if p['id']==event['_turning_point_range_id'])
         wanted=1 if side=='long' else -1
@@ -137,11 +144,14 @@ class TurningPointRangePolicy:
         return self.precedence_allowed(owner,ticker,event)
 
     def turning_point_range_filled(self,owner,ticker,event):
+        self.record_turning_point_entry_fill(owner,ticker,event)
         self.turning_point_range_consumed.setdefault((owner,ticker),set()).add(event['_turning_point_range_id'])
         position=self.books[owner].positions.get(ticker)
-        if position is not None and self.settings.force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger:self.turning_cloud_state(owner,ticker,position)
+        if position is not None:self.turning_emergency_state(owner,ticker,position,event.get('_execution_fill_price',event['price']))
+        if position is not None and self.cloud_exit_enabled(position.side):self.turning_cloud_state(owner,ticker,position)
 
     def process_turning_point_range(self,ticker,when,entries=False):
+        self.turning_retry_cycle(ticker,when)
         for owner in OWNERS:
             if not self.active(owner):continue
             book=self.books[owner];side='long' if owner==OWNERS[0] else 'short';position=book.positions.get(ticker)
@@ -152,24 +162,28 @@ class TurningPointRangePolicy:
             except (ValueError,KeyError,TypeError):continue
             if not entries:
                 if position is None:continue
-                forced=self.displacement_exit_event(owner,event,position,market,row)
+                forced=self.emergency_exit_event(owner,event,position,market) or self.displacement_exit_event(owner,event,position,market,row)
                 if forced is not None:
                     if self.bt._close_position(book,forced):
-                        if book.trade_events:book.trade_events[-1]['exit_reason']=DISPLACEMENT_REASON
+                        if book.trade_events:book.trade_events[-1]['exit_reason']=forced['exit_reason']
                         self.sync(owner)
                     continue
                 color=row.get('turning_point_ha_color')
-                cloud_reason=self.lower_cloud_exit_reason(owner,ticker,position,when) if self.settings.force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger else None
+                cloud_reason=self.lower_cloud_exit_reason(owner,ticker,position,when) if self.cloud_exit_enabled(position.side) else None
                 reason='favorable_ha_streak_ended' if (color in (-1,0,1) and color!=(1 if side=='long' else -1)) or self.turning_point_streak_broken_since(ticker,side,getattr(position,'entry_time',None),when) else None
                 reason=cloud_reason or reason
                 if reason and self.bt._close_position(book,dict(event,exit_reason='turning_point_'+reason)):
                     if book.trade_events:book.trade_events[-1]['exit_reason']='turning_point_'+reason
                     self.sync(owner)
                 continue
-            for point in self.turning_point_candidates(owner,ticker,when):
+            retry=self.turning_point_retry_event(owner,ticker,when,market)
+            candidates=[retry] if retry is not None else self.turning_point_candidates(owner,ticker,when)
+            for point in candidates:
                 price=self.bt._get_execution_price(quote,'buy' if side=='long' else 'sell')
                 if not math.isfinite(price) or price<=0:break
                 entry=dict(event,price=price,_decision_price=market,entry_trigger='turning_point_'+('minimum' if side=='long' else 'maximum'),_turning_point_range_id=point['id'],turning_point_confirmed_at=point['confirmed_at'].isoformat(),turning_point_candle_time=point['point_time'])
+                if point.get('_turning_point_second_chance'):
+                    entry.update(_turning_point_second_chance=point['_turning_point_second_chance'],_turning_point_second_chance_exit_at=point['_turning_point_second_chance_exit_at'],_turning_point_second_chance_generation=point['_turning_point_second_chance_generation'],entry_trigger='turning_point_second_chance_'+point['_turning_point_second_chance'])
                 if not self.prepare_entry(owner,ticker,side,entry):
                     if point['id'] in self.turning_point_range_consumed.get((owner,ticker),set()):continue
                     break

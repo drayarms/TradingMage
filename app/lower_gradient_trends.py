@@ -1,4 +1,5 @@
 """Causal native-hour three-sign trends and one-shot outside-zone additions."""
+from three_gradient_rules import three_gradient_kind
 import math
 import pandas as pd
 from range_outside_zone import annotate_outside_range_zones
@@ -27,7 +28,7 @@ def annotate_lower_gradient_trends(frame,points,settings):
                 valid=[j for j in range(start,i+1) if all(pd.notna(rows[j].get(k)) for k in ('bollinger_upper','bollinger_lower')) and rows[j]['bollinger_upper']>rows[j]['bollinger_lower']]
                 if valid:ref=min(valid,key=lambda j:rows[j]['bollinger_upper']-rows[j]['bollinger_lower'])
             gradients=[row.get(k,float('nan'))-rows[ref].get(k,float('nan')) for k in ('bollinger_upper','bollinger_lower','fast_moving_average')] if ref is not None else []
-            active=bool(len(gradients)==3 and all(math.isfinite(v) and sign*v>0 for v in gradients))
+            active=bool(len(gradients)==3 and three_gradient_kind(*gradients,getattr(settings,'min_gradient_multiplier_to_establish_full_3_gradient_trend',.5))==('positive_full' if side=='long' else 'negative_full'))
             stamp=pd.Timestamp(row['completed_at']).isoformat()
             if active and not previous[side]:cycles[side]=stamp;tokens[side]='start:'+stamp
             # A new native-hour outside zone permits exactly one full-size addition.

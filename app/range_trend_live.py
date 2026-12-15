@@ -81,7 +81,12 @@ class RangeTrendLive:
 		if now-completed>pd.Timedelta(seconds=90) or not calendar.same_session(minute.index[-1],now):return None
 		if saved.get('evaluated_minute')==completed.isoformat():return saved['net_target']
 		history=TimeframeHistory(self.data_api,self.settings,self.settings.working_timeframe)
-		f=history.get_frame(ticker,now-pd.Timedelta(days=1),now)
+		anchor_start=now-pd.Timedelta(days=1)
+		if self.settings.range_turning_point_emergency_kill_switch:
+			for owner in ('turning_point_range_long','turning_point_range_short'):
+				position=saved.get('books',{}).get(owner,{}).get('position')
+				if position and position.get('entry_time') and owner not in saved.get('turning_point_emergency_states',{}):anchor_start=min(anchor_start,pd.Timestamp(position['entry_time']))
+		f=history.get_frame(ticker,anchor_start,now)
 		if f.empty:return None
 		points=fast_moving_average_reversed(f,self.settings.working_timeframe);f=attach_cross_turning_context(attach_turning_point_gap_reference(f,points),points)
 		f=restore_live_cycle_ids(prepare_strategy_frame(f,points,self.options,self.settings),saved.get('trend_entry_guard',{}))
@@ -100,7 +105,7 @@ class RangeTrendLive:
 		adapter=copy.copy(self.bt);adapter.recording_enabled=True;adapter.diagnostic_logging_enabled=False
 		adapter._get_simulated_quote=lambda state,event:dict(market=float(minute.close.iloc[-1]),bid=bid,ask=ask,source_bar_time=minute.index[-1])
 		s=SimState(last_price_by_ticker={ticker:float(minute.close.iloc[-1])});s.market_data=dict(close_1m={},volume_1m={},execution_sessions=calendar)
-		p=RangeTrendPortfolio(adapter,self.settings,s,{ticker:f},self.base,turning_point_start=saved.get('turning_point_range_floor',f.iloc[-1].completed_at))
+		p=RangeTrendPortfolio(adapter,self.settings,s,{ticker:f},self.base,turning_point_start=saved.get('turning_point_range_floor',f.iloc[-1].completed_at),trendy_cross_states={ticker:saved.get('trendy_cross_state')})
 		# These are virtual ledger fills; only NetBroker submits real broker orders.
 		p.limit_orders.submit=lambda *args,**kwargs:False
 		if saved.get('books',{}).get('post_stretch_range',{}).get('position'):raise RuntimeError('Close or migrate legacy post-stretch live inventory before V7')
@@ -129,7 +134,13 @@ class RangeTrendLive:
 		for owner,state in saved.get('anchor_trend_states',{}).items():p.anchor_trend_states[owner,ticker]=state
 		for owner,identities in saved.get('turning_point_range_consumed',{}).items():
 			if owner in ('turning_point_range_long','turning_point_range_short'):p.turning_point_range_consumed[owner,ticker]=set(identities)
+		if saved.get('turning_point_second_chances'):p.turning_point_second_chances[ticker]=saved['turning_point_second_chances']
+		for owner,episode in saved.get('turning_point_entry_episodes',{}).items():
+			if owner in ('turning_point_range_long','turning_point_range_short') and ticker in p.books[owner].positions:p.turning_point_entry_episodes[owner,ticker]=episode
 		if saved.get('turning_point_latest_seen'):p.turning_point_latest_seen[ticker]=saved['turning_point_latest_seen']
+		if saved.get('normal_range_visits'):p.normal_range_visits[ticker]=saved['normal_range_visits']
+		for owner,state in saved.get('turning_point_emergency_states',{}).items():
+			if owner in ('turning_point_range_long','turning_point_range_short') and ticker in p.books[owner].positions:p.turning_point_emergency_states[owner,ticker]=state
 		for owner,state in saved.get('turning_point_cloud_states',{}).items():
 			if owner in ('turning_point_range_long','turning_point_range_short') and ticker in p.books[owner].positions:p.turning_point_cloud_states[owner,ticker]=state
 		if saved.get('turning_point_delay_snapshot'):p.turning_point_delay_snapshots[ticker]=saved['turning_point_delay_snapshot']
@@ -152,9 +163,10 @@ class RangeTrendLive:
 		lower_start=now-pd.Timedelta(days=7)
 		snapshot=p.turning_point_delay_snapshots.get(ticker)
 		if snapshot and snapshot.get('completed_at'):lower_start=min(lower_start,pd.Timestamp(snapshot['completed_at']))
-		if self.settings.force_range_turning_point_exit_on_lower_timeframe_based_on_ichi_moku_cloud_position_relative_to_bollinger:
+		if any(p.cloud_exit_enabled(side) for side in ('long','short')):
 			for owner in ('turning_point_range_long','turning_point_range_short'):
 				position=p.books[owner].positions.get(ticker)
+				if position is None or not p.cloud_exit_enabled(position.side):continue
 				state=p.turning_point_cloud_states.get((owner,ticker))
 				if position is not None:
 					if state and state.get('cursor'):lower_start=min(lower_start,pd.Timestamp(state['cursor']))
@@ -174,7 +186,7 @@ class RangeTrendLive:
 			if owner=='cross':continue
 			position=book.positions.get(ticker);last=p.last_heikin_ashi_entry.get((owner,ticker,position.side)) if position else None
 			books[owner]=dict(position=asdict(position) if position else None,realized=book.realized_by_ticker.get(ticker,0.),last_exit=book.last_exit_time_by_ticker.get(ticker),last_fill=last[0] if last else None)
-		payload=dict(turning_point_latest_seen=p.turning_point_latest_seen.get(ticker),turning_point_cloud_states={owner:state for (owner,t),state in p.turning_point_cloud_states.items() if t==ticker},turning_point_delay_snapshot=p.turning_point_delay_snapshots.get(ticker),normal_range_runtime=p.normal_range_runtime.get(ticker),turning_point_range_floor=p.turning_point_range_floors.get(ticker,saved.get('turning_point_range_floor')),turning_point_range_consumed={owner:sorted(identities) for (owner,t),identities in p.turning_point_range_consumed.items() if t==ticker},anchor_trend_states={owner:state for (owner,t),state in p.anchor_trend_states.items() if t==ticker},range_z2_state=p.range_z2_states.get(ticker),outside_forced_exit_candidate=p.outside_forced_exit_candidates.get(ticker),outside_range_attempts={side:state for (t,side),state in p.outside_range_attempts.items() if t==ticker},outside_exception_position=p.outside_exception_positions.get(ticker),adverse_exit_armed=[owner for owner,t in p.adverse_exit_armed if t==ticker],range_zone_2_consumed=p.range_zone_2_consumed.get(ticker),outside_exit_triggered=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed=='triggered'],outside_exit_armed=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed],lower_timeframe_states={owner:state for (owner,t),state in p.lower_states.items()},trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
+		payload=dict(trendy_cross_state=p.trendy_cross_states.get(ticker),normal_range_visits=p.normal_range_visits.get(ticker),turning_point_emergency_states={owner:state for (owner,t),state in p.turning_point_emergency_states.items() if t==ticker},turning_point_second_chances=p.turning_point_second_chances.get(ticker),turning_point_entry_episodes={owner:episode for (owner,t),episode in p.turning_point_entry_episodes.items() if t==ticker},turning_point_latest_seen=p.turning_point_latest_seen.get(ticker),turning_point_cloud_states={owner:state for (owner,t),state in p.turning_point_cloud_states.items() if t==ticker},turning_point_delay_snapshot=p.turning_point_delay_snapshots.get(ticker),normal_range_runtime=p.normal_range_runtime.get(ticker),turning_point_range_floor=p.turning_point_range_floors.get(ticker,saved.get('turning_point_range_floor')),turning_point_range_consumed={owner:sorted(identities) for (owner,t),identities in p.turning_point_range_consumed.items() if t==ticker},anchor_trend_states={owner:state for (owner,t),state in p.anchor_trend_states.items() if t==ticker},range_z2_state=p.range_z2_states.get(ticker),outside_forced_exit_candidate=p.outside_forced_exit_candidates.get(ticker),outside_range_attempts={side:state for (t,side),state in p.outside_range_attempts.items() if t==ticker},outside_exception_position=p.outside_exception_positions.get(ticker),adverse_exit_armed=[owner for owner,t in p.adverse_exit_armed if t==ticker],range_zone_2_consumed=p.range_zone_2_consumed.get(ticker),outside_exit_triggered=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed=='triggered'],outside_exit_armed=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed],lower_timeframe_states={owner:state for (owner,t),state in p.lower_states.items()},trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
 		check();self.r.set(key,json.dumps(payload,default=lambda v:v.isoformat() if hasattr(v,'isoformat') else str(v),allow_nan=False))
 		for event in p.aggregate.trade_events:self.r.xadd(prefix+'virtual_fills',{k:json.dumps(v,default=str) for k,v in event.items()})
 		return payload['net_target']
