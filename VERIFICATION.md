@@ -1,7 +1,7 @@
-V41 validation
+# V53 verification
 
-343 local regression tests passed. Python compile/syntax checks and bash syntax checks passed.
-Command comparison against V40: normal range enabled and the new turning-point-only blocker added as true; every other argument value preserved.
-New coverage includes one full-size normal-range entry per band visit, failed attempts, pending fills, live visit serialization, optional lower-timeframe trend blockers, all three exits and favorable-streak deferral, four turning-point cloud/MA cases, strict boundaries, completed-prefix causality, past-cloud alignment and persisted physical MA-cross references.
-The tests also cover existing strategy behavior, emergency stops, delayed opportunities and second-chance entries.
-No Alpaca/Redis-backed real-market backtest was run in this environment.
+431 tests passed in the full cumulative suite (31.885 seconds), including the actual Alpaca SDK entity-module regressions. Python compilation and shell syntax checks passed.
+
+Nine new tests cover continuous native-candle rechecks, strict threshold equality, actual-mark gating, immediate genuine rebreaches, legacy recovery mode, snapshot restoration and mode changes, native rather than lower/phantom clocks, later-bad positions, pending-liquidation identity preservation, live account-wide repeated selection and persistence, validation, argument placement, endpoint forwarding and settings round trips.
+
+The comparison ledger, shared-timeline parity tests and prior strategy protection tests also passed. No actual Alpaca/Redis-backed backtest or live broker execution was performed.

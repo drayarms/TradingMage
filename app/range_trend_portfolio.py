@@ -1,3 +1,5 @@
+from catastrophic_pnl import CatastrophicPnlPolicy,PnlMonitor
+from working_timeframes import duration,pnl_ema_timeframe
 from normal_range_rules import NormalRangeRulesPolicy
 from turning_point_trendy_conditions import annotate_trendy_conditions
 """Independent virtual inventory books, with family-level precedence."""
@@ -26,15 +28,21 @@ from anchor_trend_policy import AnchorTrendPolicy,attach_anchor_trend_streaks
 from lower_range_filters import LowerRangeFilters
 from lower_gradient_trends import LowerGradientTrendPolicy
 
-class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,TurningPointSecondChancePolicy,TurningPointLowerFilters,TurningPointRangePolicy,AnchorEntryGuards,SecondChanceRangeZ2Policy,AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
-	def __init__(self,bt,settings,state,frames,base,turning_point_start=None,trendy_cross_states=None):
+class RangeTrendPortfolio(CatastrophicPnlPolicy,NormalRangeRulesPolicy,TurningPointEmergencyPolicy,TurningPointSecondChancePolicy,TurningPointLowerFilters,TurningPointRangePolicy,AnchorEntryGuards,SecondChanceRangeZ2Policy,AnchorTrendPolicy,LowerRangeFilters,LowerGradientTrendPolicy,RangeZone2Policy,OutsideRangeEntryException,LowerTimeframeTrendPolicy,StrategyPortfolio):
+	def __init__(self,bt,settings,state,frames,base,turning_point_start=None,trendy_cross_states=None,prepared_context=None):
 		from backtester import SimState
 		from cross_strategy_indicators import fast_moving_average_reversed
 		from range_z2_signals import annotate_range_z2
-		frames={ticker:annotate_trendy_conditions(annotate_inter_range_history(attach_turning_point_ha(frame)),(trendy_cross_states or {}).get(ticker)) for ticker,frame in frames.items()}
+		frames=prepared_context.prepared_frames if prepared_context is not None else {ticker:annotate_trendy_conditions(annotate_inter_range_history(attach_turning_point_ha(frame)),(trendy_cross_states or {}).get(ticker)) for ticker,frame in frames.items()}
 		self.trendy_cross_states={ticker:frame.attrs.get('tp_trendy_cross_state') for ticker,frame in frames.items()}
+		self.catastrophic_monitor=PnlMonitor(settings.catastrophic_pnl_ema_period,settings.catastrophic_pnl_drop_percent,working_interval=duration(pnl_ema_timeframe(settings)),min_rise_ratio=settings.min_current_latest_rise_to_prev_latest_rise_ratio)
+		self.catastrophic_group_history={}
+		self.catastrophic_exit_latches={}
 		self.normal_range_runtime={}
 		self.normal_range_visits={}
+		self.normal_range_last_fills={}
+		self.normal_range_entry_anchors={}
+		self.normal_range_fma_cross_states={}
 		self.normal_range_observations={}
 		self.turning_point_second_chances={}
 		self.turning_point_entry_episodes={}
@@ -46,17 +54,18 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 		self.turning_point_delay_snapshots={}
 		self.turning_point_latest_seen={}
 		self.turning_point_start=turning_point_start;self.turning_point_range_floors={};self.turning_point_range_consumed={}
-		self.turning_point_range_events={ticker:turning_point_events(fast_moving_average_reversed(frame,settings.working_timeframe)) for ticker,frame in frames.items()}
+		self.turning_point_range_events=prepared_context.turning_point_range_events if prepared_context is not None else {ticker:turning_point_events(fast_moving_average_reversed(frame,settings.working_timeframe)) for ticker,frame in frames.items()}
 		options=getattr(settings,'range_zone_options',None)
-		frames={ticker:attach_anchor_trend_streaks(annotate_range_z2(frame,fast_moving_average_reversed(frame,settings.working_timeframe),getattr(options,'universal_zone_min_bollinger_gap_expansion_multiple',1.5),settings)) for ticker,frame in frames.items()}
-		super().__init__(bt,settings,state,frames,base)
+		frames=frames if prepared_context is not None else {ticker:attach_anchor_trend_streaks(annotate_range_z2(frame,fast_moving_average_reversed(frame,settings.working_timeframe),getattr(options,'universal_zone_min_bollinger_gap_expansion_multiple',1.5),settings)) for ticker,frame in frames.items()}
+		self.prepared_frames=frames
+		super().__init__(bt,settings,state,frames,base,prepared_context=prepared_context)
 		self.range_z2_states={};self.anchor_trend_states={}
 		self.hourly_outside_indexes={}
 		self.outside_exit_armed={}
 		self.adverse_exit_armed=set()
 		self.range_zone_2_consumed={}
 		self.outside_range_attempts={};self.outside_exception_positions={};self.outside_forced_exit_candidates={}
-		self.four_hour_outside_indexes=self.build_outside_indexes(frames)
+		self.four_hour_outside_indexes=prepared_context.four_hour_outside_indexes if prepared_context is not None else self.build_outside_indexes(frames)
 		self.enabled['cross']=False
 		for owner in ('trend_long','trend_short')+LOWER_OWNERS+TURNING_OWNERS:
 			book=SimState();book.market_data=state.market_data;book.last_price_by_ticker=self.prices;book.execution_price_index=state.execution_price_index
@@ -77,6 +86,12 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 		self.realized_directions=dict.fromkeys(self.direction_reports,0.)
 		from range_trend_orders import RangeTrendLimitOrders
 		self.limit_orders=RangeTrendLimitOrders(self)
+		if prepared_context is not None:
+			from copy import deepcopy
+			self.heikin_ashi_runs=prepared_context.heikin_ashi_runs
+			for field in ('hourly_trend_context','hourly_trend_indexes','hourly_outside_indexes','lower_hourly_indexes'):
+				setattr(self,field,dict(getattr(prepared_context,field)))
+			self.turning_point_delay_snapshots=deepcopy(prepared_context.turning_point_delay_snapshots)
 	@staticmethod
 	def family(owner):return 'lower_timeframe_trend' if owner in LOWER_OWNERS else 'trend' if owner.startswith('trend_') else 'range'
 	def active(self,owner):return owner!='cross' and (self.enabled[owner] or self.settings.disabled_strategy_virtual_positions_enabled)
@@ -169,6 +184,7 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 		if self.range_entry_opposing_1h_trend(owner,ticker,side,when):return 'range_opposing_1h_trend'
 		return super().entry_zone_reason(side,ticker,when,owner)
 	def exit_allowed(self,owner,event):
+		if getattr(self,'catastrophic_exit_latches',None) and self.catastrophe_exit_allowed(owner,event):return True
 		if owner in TURNING_OWNERS:return self.turning_point_exit_allowed(owner,event)
 		if owner=='range':
 			if not self.settings.block_range_exit_on_favorable_trend:return True
@@ -197,6 +213,7 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 	def process_opposing_1h_trend_exits(self,ticker,when):
 		flags={'range':'force_range_exits_on_opposing_lower_timeframe_trend','range_zone_2':'force_range_zone_2_exits_on_opposing_lower_timeframe_trend'}
 		for owner,flag in flags.items():
+			if owner=='range':continue
 			book=self.books[owner];key=(owner,ticker);position=book.positions.get(ticker)
 			if not self.active(owner) or position is None or not getattr(self.settings,flag) or not self.opposing_1h_trend(ticker,position.side,when):continue
 			self.blocked_exit_intents.pop(key,None)
@@ -219,7 +236,7 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 			if pending and not pending['exit_order'] and self.range_entry_opposing_1h_trend(owner,ticker,pending['side'],when):
 				self.limit_orders.finish(key,when,'cancelled_range_opposing_1h_trend');pending=None
 			flag='force_range_zone_2_exits_on_opposing_trend_filter_enabled' if owner=='range_zone_2' else 'force_range_exits_on_opposing_trend_filter_enabled'
-			if position is None or not getattr(self.settings,flag) or not self.range_opposing_trend(owner,ticker,position.side,when):continue
+			if owner=='range' or position is None or not getattr(self.settings,flag) or not self.range_opposing_trend(owner,ticker,position.side,when):continue
 			self.blocked_exit_intents.pop(key,None)
 			if pending and pending['exit_order']:
 				if pending['event'].get('exit_reason')=='range_opposing_trend':continue
@@ -239,13 +256,17 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 	def outside_exit_owners(self,owner):
 		return ('trend_long','trend_short') if owner=='trend' else (owner,)
 	def position_closed(self,owner,ticker,when):
+		getattr(self,'catastrophic_exit_latches',{}).pop((owner,ticker),None)
 		if owner in TURNING_OWNERS:
 			self.record_turning_point_exit_fill(owner,ticker,when)
 			self.turning_point_cloud_states.pop((owner,ticker),None)
 			self.turning_point_emergency_states.pop((owner,ticker),None)
 		super().position_closed(owner,ticker,when)
 		self.adverse_exit_armed.discard((owner,ticker))
-		if owner=='range':self.outside_exception_positions.pop(ticker,None)
+		if owner=='range':
+			self.outside_exception_positions.pop(ticker,None)
+			self.normal_range_entry_anchors.pop(ticker,None)
+			self.normal_range_fma_cross_states.pop(ticker,None)
 		self.trend_band_visits.pop((owner,ticker),None)
 		if owner in LOWER_OWNERS:
 			state=self.lower_state(owner,ticker);state['first_price']=None;state['first_atr']=None
@@ -306,7 +327,7 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 		# Legacy 1h filters apply only to the two range books.
 		from heikin_ashi_filter import EXIT_REASON
 		from golden_cross_dip_recovery import HEIKIN_ASHI_FILTER_FLAGS
-		for owner in ('range','range_zone_2'):
+		for owner in ('range_zone_2',):
 			book=self.books[owner];position=book.positions.get(ticker)
 			if not self.active(owner) or position is None or not getattr(self.settings,HEIKIN_ASHI_FILTER_FLAGS[owner]['exit']):continue
 			if self.heikin_ashi_runs.blocks(ticker,position.side,when):
@@ -315,8 +336,8 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 		self.process_lower_bollinger_exits(ticker,when)
 		self.process_range_opposing_trend_exits(ticker,when)
 		self.process_opposing_1h_trend_exits(ticker,when)
-		# Transition exits remain range-only. Trend exits use their own policy.
-		trend_positions={o:b.positions for o,b in self.books.items() if self.family(o) in {'trend','lower_timeframe_trend'} or o=='range_zone_2' or o in TURNING_OWNERS}
+		# Legacy transition exits do not apply to these strategy books.
+		trend_positions={o:b.positions for o,b in self.books.items() if self.family(o) in {'trend','lower_timeframe_trend'} or o in {'range','range_zone_2'} or o in TURNING_OWNERS}
 		try:
 			for o in trend_positions:self.books[o].positions={}
 			super().process_zone_exits(ticker,when,record_zone)
@@ -357,6 +378,7 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 				self.sync(other)
 		return True
 	def prepare_entry(self,owner,ticker,side,event):
+		if getattr(self,'catastrophic_exit_latches',None) and self.catastrophe_latched(owner,ticker):return False
 		if not self.active(owner) or not self.bt._execution_session_allowed(self.books[owner],event['received_dt']):return False
 		if (owner,ticker) in self.limit_orders.pending and not event.get('_limit_fill'):return False
 		if owner in TURNING_OWNERS:return self.prepare_turning_point_range_entry(owner,ticker,side,event)
@@ -453,4 +475,5 @@ class RangeTrendPortfolio(NormalRangeRulesPolicy,TurningPointEmergencyPolicy,Tur
 		for ticker in set(self.prices)|set(self.aggregate.realized_by_ticker):
 			r=self.aggregate.realized_by_ticker.get(ticker,0.);u=unrealized_by_ticker.get(ticker,0.)
 			self.aggregate.ticker_pnl_history.setdefault(ticker,[]).append(dict(time=timestamp,ticker=ticker,realized_pnl=r,unrealized_pnl=u,total_pnl=r+u))
+		self.record_catastrophic_pnl(when)
 		self.aggregate.overall_pnl_history.append(dict(time=timestamp,overall_total_pnl=sum(self.aggregate.realized_by_ticker.values())+sum(unrealized_by_ticker.values()),gross_open_exposure=snapshot['gross_open_exposure'],virtual_ledger_open_exposure=snapshot['gross_open_exposure'],net_open_exposure=snapshot['net_open_exposure'],capital_open_exposure=snapshot['net_open_exposure'],net_long_open_exposure=snapshot['net_long_open_exposure'],net_short_open_exposure=snapshot['net_short_open_exposure']))

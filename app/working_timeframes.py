@@ -17,3 +17,22 @@ def history_days(tf,settings):
     return max(14,int(count/bars*7/5)+30)
 def from_duration(value):
     return next((tf for tf in MINUTES if duration(tf)==value),'4h')
+
+
+def pnl_ema_timeframe(settings):
+    """Resolve the P&L EMA selection independently from the trade anchor."""
+    read=settings.get if isinstance(settings,dict) else lambda key,default=None:getattr(settings,key,default)
+    working=read('working_timeframe','4h')
+    return read('lower_timeframe',RELATIONS[working][0]) if read('ema_timefrmae_for_plotting_pnl_support_resitance','lower')=='lower' else working
+
+
+def pnl_ema_completion_kind(settings):
+    return 'heikin_ashi_completion' if settings.ema_timefrmae_for_plotting_pnl_support_resitance=='lower' else 'anchor_completion'
+
+
+def pnl_live_ema_completion(portfolio,ticker,completed,settings):
+    if settings.ema_timefrmae_for_plotting_pnl_support_resitance=='lower':
+        frame=getattr(portfolio,'hourly_trend_context',{}).get(ticker)
+        rows=frame.tail(3).to_dict('records') if frame is not None else []
+    else:rows=portfolio.rows.get(ticker,[])[-3:]
+    return any(pd.Timestamp(row['completed_at'])==pd.Timestamp(completed) for row in rows)

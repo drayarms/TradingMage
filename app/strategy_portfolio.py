@@ -8,7 +8,7 @@ from open_exposure_report import OpenExposureTracker
 from backtest_limit_orders import ExtendedLimitOrders
 
 class StrategyPortfolio:
-	def __init__(self,bt,settings,cross_state,frames,base):
+	def __init__(self,bt,settings,cross_state,frames,base,prepared_context=None):
 		from backtester import SimState
 		from heikin_ashi_filter import HeikinAshiRuns
 		self.heikin_ashi_runs=HeikinAshiRuns({},settings.heikin_ashi_filter_candles)
@@ -18,12 +18,15 @@ class StrategyPortfolio:
 		self.prices=cross_state.last_price_by_ticker
 		# Price dictionaries are immutable within a run. Build UTC indexes once so
 		# Eastern signal arrivals never scan a complete per-ticker minute history.
-		price_index={}
-		for ticker,prices in cross_state.market_data.get('close_1m',{}).items():
-			times=np.array([pd.Timestamp(t).value for t in prices],dtype=np.int64)
-			values=np.array(list(prices.values()),dtype=float)
-			order=np.argsort(times)
-			price_index[ticker]=(times[order],values[order])
+		if prepared_context is not None:
+			price_index=prepared_context.books['cross'].execution_price_index
+		else:
+			price_index={}
+			for ticker,prices in cross_state.market_data.get('close_1m',{}).items():
+				times=np.array([pd.Timestamp(t).value for t in prices],dtype=np.int64)
+				values=np.array(list(prices.values()),dtype=float)
+				order=np.argsort(times)
+				price_index[ticker]=(times[order],values[order])
 		for book in self.books.values():
 			book.market_data=cross_state.market_data
 			book.last_price_by_ticker=self.prices
@@ -41,8 +44,8 @@ class StrategyPortfolio:
 		self.transition_zone_intervals={}
 		self.rejections=set()
 		self.entry_claims={}
-		self.rows={t:f.to_dict('records') for t,f in frames.items()}
-		self.times={t:pd.DatetimeIndex(f.completed_at).asi8 for t,f in frames.items() if not f.empty}
+		self.rows=prepared_context.rows if prepared_context is not None else {t:f.to_dict('records') for t,f in frames.items()}
+		self.times=prepared_context.times if prepared_context is not None else {t:pd.DatetimeIndex(f.completed_at).asi8 for t,f in frames.items() if not f.empty}
 		self.strategy_reports={owner:dict(enabled=enabled,overall_pnl_history=[]) for owner,enabled in self.enabled.items()}
 		self.direction_reports={name:dict(overall_pnl_history=[]) for name in ('golden_cross','death_cross','range_long','range_short','range_zone_2_long','range_zone_2_short')}
 		self.realized_directions=dict.fromkeys(self.direction_reports,0.)

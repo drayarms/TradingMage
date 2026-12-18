@@ -16,7 +16,7 @@ class LowerRangeFilters:
         _,row,_=self.lower_gradient_context(ticker,when)
         if row is None:return
         for owner,flag in [('range','force_range_exit_outside_lower_timeframe_bollinger'),('range_zone_2','force_range_z2_exit_outside_lower_timeframe_bollinger')]:
-            if not self.active(owner) or not getattr(self.settings,flag,True):continue
+            if owner=='range' or not self.active(owner) or not getattr(self.settings,flag,True):continue
             book=self.books[owner];position=book.positions.get(ticker)
             if position is None:continue
             band=row.get('bollinger_upper' if position.side=='long' else 'bollinger_lower')

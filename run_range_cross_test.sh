@@ -3,9 +3,19 @@ bash ./run_local_endpoint.sh plot \
 	strategy_name=range_trend \
 	strategy_mode=both \
 	working_timeframe=4h \
+	exit_all_bad_positions_on_catastrophic_pnl_drop=true \
+	catastrophic_pnl_drop_percent=25 \
+	min_current_latest_rise_to_prev_latest_rise_ratio=0.5 \
+	ema_timefrmae_for_plotting_pnl_support_resitance=lower \
+	catastrophic_pnl_ema_period=20 \
+	bad_positions=opposing_trend \
+	catastrophic_pnl_retrigger_mode=while_below_threshold \
 	range_strategy_enabled=true \
+	exit_range_crossing_fast_moving_average=false \
+	block_range_entry_on_supspected_budding_opposing_trend=false \
 	range_zone_2_strategy_enabled=false \
 	range_turning_point_enabled=true \
+	block_range_entry_on_opposing_trendy_conditions=true \
 	block_range_turning_point_entry_on_opposing_trendy_conditions=true \
 	range_turning_point_emergency_kill_switch=true \
 	range_turning_point_emergency_kill_switch_range_multiple=0.75 \
@@ -103,6 +113,7 @@ bash ./run_local_endpoint.sh plot \
 	exit_range_zone_2_on_adverse_gradient_fma_cross=false \
 	fast_ma_proximity_atr_multiple=0.05 \
 	bollinger_proximity_atr_multiple=0.2 \
+	phantom_bollinger_proximity_atr_multiple=0.3 \
 	range_bollinger_projection_candles=1 \
 	chart_labels_enabled=false \
 	shade_trend_zones=true \

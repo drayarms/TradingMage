@@ -46,7 +46,7 @@ class RangeTrendLive:
 				except Exception:lost.set();return
 		def check():
 			if lost.is_set() or not lock.owned():raise RuntimeError('Account execution lock lost')
-		thread=threading.Thread(target=renew,daemon=True);thread.start();results=[]
+		thread=threading.Thread(target=renew,daemon=True);thread.start();results=[];self._evaluated_portfolios={}
 		try:
 			now=pd.Timestamp.now(tz='UTC')
 			for ticker in self.tickers:self.r.sadd(prefix+'symbols',ticker)
@@ -61,6 +61,10 @@ class RangeTrendLive:
 				except Exception:
 					logger.exception('Range/trend evaluation or net reconciliation failed for %s',ticker)
 					results.append(dict(ticker=ticker,status='reconciliation_error'))
+			try:results.extend(self.process_account_catastrophe(now,check,net))
+			except Exception:
+				logger.exception('Account catastrophic P&L evaluation failed')
+				results.append(dict(status='catastrophic_pnl_evaluation_error'))
 			return results
 		finally:
 			stop.set();thread.join(timeout=2)
@@ -86,6 +90,8 @@ class RangeTrendLive:
 			for owner in ('turning_point_range_long','turning_point_range_short'):
 				position=saved.get('books',{}).get(owner,{}).get('position')
 				if position and position.get('entry_time') and owner not in saved.get('turning_point_emergency_states',{}):anchor_start=min(anchor_start,pd.Timestamp(position['entry_time']))
+		normal_position=saved.get('books',{}).get('range',{}).get('position')
+		if normal_position and normal_position.get('entry_time') and not saved.get('normal_range_entry_anchor'):anchor_start=min(anchor_start,pd.Timestamp(normal_position['entry_time']))
 		f=history.get_frame(ticker,anchor_start,now)
 		if f.empty:return None
 		points=fast_moving_average_reversed(f,self.settings.working_timeframe);f=attach_cross_turning_context(attach_turning_point_gap_reference(f,points),points)
@@ -139,6 +145,9 @@ class RangeTrendLive:
 			if owner in ('turning_point_range_long','turning_point_range_short') and ticker in p.books[owner].positions:p.turning_point_entry_episodes[owner,ticker]=episode
 		if saved.get('turning_point_latest_seen'):p.turning_point_latest_seen[ticker]=saved['turning_point_latest_seen']
 		if saved.get('normal_range_visits'):p.normal_range_visits[ticker]=saved['normal_range_visits']
+		if saved.get('normal_range_last_fills'):p.normal_range_last_fills[ticker]=saved['normal_range_last_fills']
+		if saved.get('normal_range_entry_anchor'):p.normal_range_entry_anchors[ticker]=saved['normal_range_entry_anchor']
+		if saved.get('normal_range_fma_cross_state'):p.normal_range_fma_cross_states[ticker]=saved['normal_range_fma_cross_state']
 		for owner,state in saved.get('turning_point_emergency_states',{}).items():
 			if owner in ('turning_point_range_long','turning_point_range_short') and ticker in p.books[owner].positions:p.turning_point_emergency_states[owner,ticker]=state
 		for owner,state in saved.get('turning_point_cloud_states',{}).items():
@@ -153,12 +162,14 @@ class RangeTrendLive:
 			if name in p.books and ticker in p.books[name].positions:p.trend_band_visits[name,ticker]=visit
 		for side,stamp in saved.get('last_range_entry',{}).items():p.last_range_entry[ticker,side]=int(p.times[ticker].searchsorted(pd.Timestamp(stamp).value,side='right'))-1
 		for owner,event in saved.get('blocked_exits',{}).items():
+			if owner=='range' and not event.get('_catastrophic_pnl_exit') and event.get('exit_reason') not in {'range_opposite_band_approach','range_favorable_gradient_wickless_ha','range_adverse_full_three_gradient_fma_cross'}:continue
 			if owner not in p.books:continue
 			position=p.books[owner].positions.get(ticker)
 			if position is not None:
 				for name in ('received_dt','dt','sort_dt'):
 					if event.get(name):event[name]=pd.Timestamp(event[name]).to_pydatetime()
 				p.blocked_exit_intents[owner,ticker]=(event,position)
+				if event.get('_catastrophic_pnl_exit'):p.catastrophic_exit_latches[owner,ticker]=(dict(event),position)
 		from heikin_ashi_filter import load_hourly_runs
 		lower_start=now-pd.Timedelta(days=7)
 		snapshot=p.turning_point_delay_snapshots.get(ticker)
@@ -181,12 +192,68 @@ class RangeTrendLive:
 			elif family=='range':p.process_range(ticker,when,True)
 			else:p.process_lower_timeframe(ticker,when,True)
 		p.record(when)
+		if not hasattr(self,'_evaluated_portfolios'):self._evaluated_portfolios={}
+		self._evaluated_portfolios[ticker]=(p,completed,saved,zones)
+		return self.save_portfolio(ticker,p,completed,saved,zones,check)
+	def save_portfolio(self,ticker,p,completed,saved,zones,check,writer=None,event_offset=0):
+		prefix=self.namespace();key=prefix+'ledger:'+ticker;writer=writer if writer is not None else self.r
 		books={}
 		for owner,book in p.books.items():
 			if owner=='cross':continue
 			position=book.positions.get(ticker);last=p.last_heikin_ashi_entry.get((owner,ticker,position.side)) if position else None
 			books[owner]=dict(position=asdict(position) if position else None,realized=book.realized_by_ticker.get(ticker,0.),last_exit=book.last_exit_time_by_ticker.get(ticker),last_fill=last[0] if last else None)
-		payload=dict(trendy_cross_state=p.trendy_cross_states.get(ticker),normal_range_visits=p.normal_range_visits.get(ticker),turning_point_emergency_states={owner:state for (owner,t),state in p.turning_point_emergency_states.items() if t==ticker},turning_point_second_chances=p.turning_point_second_chances.get(ticker),turning_point_entry_episodes={owner:episode for (owner,t),episode in p.turning_point_entry_episodes.items() if t==ticker},turning_point_latest_seen=p.turning_point_latest_seen.get(ticker),turning_point_cloud_states={owner:state for (owner,t),state in p.turning_point_cloud_states.items() if t==ticker},turning_point_delay_snapshot=p.turning_point_delay_snapshots.get(ticker),normal_range_runtime=p.normal_range_runtime.get(ticker),turning_point_range_floor=p.turning_point_range_floors.get(ticker,saved.get('turning_point_range_floor')),turning_point_range_consumed={owner:sorted(identities) for (owner,t),identities in p.turning_point_range_consumed.items() if t==ticker},anchor_trend_states={owner:state for (owner,t),state in p.anchor_trend_states.items() if t==ticker},range_z2_state=p.range_z2_states.get(ticker),outside_forced_exit_candidate=p.outside_forced_exit_candidates.get(ticker),outside_range_attempts={side:state for (t,side),state in p.outside_range_attempts.items() if t==ticker},outside_exception_position=p.outside_exception_positions.get(ticker),adverse_exit_armed=[owner for owner,t in p.adverse_exit_armed if t==ticker],range_zone_2_consumed=p.range_zone_2_consumed.get(ticker),outside_exit_triggered=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed=='triggered'],outside_exit_armed=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed],lower_timeframe_states={owner:state for (owner,t),state in p.lower_states.items()},trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
-		check();self.r.set(key,json.dumps(payload,default=lambda v:v.isoformat() if hasattr(v,'isoformat') else str(v),allow_nan=False))
-		for event in p.aggregate.trade_events:self.r.xadd(prefix+'virtual_fills',{k:json.dumps(v,default=str) for k,v in event.items()})
+		payload=dict(normal_range_fma_cross_state=p.normal_range_fma_cross_states.get(ticker),normal_range_last_fills=p.normal_range_last_fills.get(ticker),normal_range_entry_anchor=p.normal_range_entry_anchors.get(ticker),trendy_cross_state=p.trendy_cross_states.get(ticker),normal_range_visits=p.normal_range_visits.get(ticker),turning_point_emergency_states={owner:state for (owner,t),state in p.turning_point_emergency_states.items() if t==ticker},turning_point_second_chances=p.turning_point_second_chances.get(ticker),turning_point_entry_episodes={owner:episode for (owner,t),episode in p.turning_point_entry_episodes.items() if t==ticker},turning_point_latest_seen=p.turning_point_latest_seen.get(ticker),turning_point_cloud_states={owner:state for (owner,t),state in p.turning_point_cloud_states.items() if t==ticker},turning_point_delay_snapshot=p.turning_point_delay_snapshots.get(ticker),normal_range_runtime=p.normal_range_runtime.get(ticker),turning_point_range_floor=p.turning_point_range_floors.get(ticker,saved.get('turning_point_range_floor')),turning_point_range_consumed={owner:sorted(identities) for (owner,t),identities in p.turning_point_range_consumed.items() if t==ticker},anchor_trend_states={owner:state for (owner,t),state in p.anchor_trend_states.items() if t==ticker},range_z2_state=p.range_z2_states.get(ticker),outside_forced_exit_candidate=p.outside_forced_exit_candidates.get(ticker),outside_range_attempts={side:state for (t,side),state in p.outside_range_attempts.items() if t==ticker},outside_exception_position=p.outside_exception_positions.get(ticker),adverse_exit_armed=[owner for owner,t in p.adverse_exit_armed if t==ticker],range_zone_2_consumed=p.range_zone_2_consumed.get(ticker),outside_exit_triggered=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed=='triggered'],outside_exit_armed=[owner for (t,owner),armed in p.outside_exit_armed.items() if t==ticker and armed],lower_timeframe_states={owner:state for (owner,t),state in p.lower_states.items()},trend_entry_guard={owner:state for (owner,t),state in p.trend_entry_guard.states.items()},blocked_exits={owner:event for (owner,t),(event,position) in p.blocked_exit_intents.items()},books=books,net_target=p.net_positions.get(ticker,0.),evaluated_minute=completed.isoformat(),zone_state=zones,last_trend_reversal={owner:value for (owner,t),value in p.last_trend_reversal.items()},trend_band_visits={owner:value for (owner,t),value in p.trend_band_visits.items()},last_range_entry={side:p.rows[ticker][index]['completed_at'] for (t,side),index in p.last_range_entry.items() if 0<=index<len(p.rows[ticker])})
+		check();writer.set(key,json.dumps(payload,default=lambda v:v.isoformat() if hasattr(v,'isoformat') else str(v),allow_nan=False))
+		for event in p.aggregate.trade_events[event_offset:]:writer.xadd(prefix+'virtual_fills',{k:json.dumps(v,default=str) for k,v in event.items()})
 		return payload['net_target']
+
+	def process_account_catastrophe(self,now,check,net):
+		from catastrophic_pnl import PnlMonitor,FLAG,working_completion_slot
+		prefix=self.namespace();symbols={s.decode() if isinstance(s,bytes) else s for s in self.r.smembers(prefix+'symbols')}
+		ports=getattr(self,'_evaluated_portfolios',{})
+		# Held positions need synchronized fresh marks. A known flat ticker's
+		# realized ledger is constant and does not require a fresh market bar.
+		if not symbols or not ports:return []
+		flat_values={}
+		enabled=next(iter(ports.values()))[0].enabled if symbols-set(ports) else {}
+		from catastrophic_pnl import group_for
+		for ticker in symbols-set(ports):
+			raw_ledger=self.r.get(prefix+'ledger:'+ticker)
+			if not raw_ledger:return []
+			ledger=json.loads(raw_ledger)
+			for owner,book in ledger.get('books',{}).items():
+				if not enabled.get(owner):continue
+				if book.get('position'):return []
+				group=group_for(owner);flat_values[group]=flat_values.get(group,0.)+book.get('realized',0.)
+		completions={pd.Timestamp(v[1]) for v in ports.values()}
+		if len(completions)!=1:return []
+		completed=next(iter(completions));values=dict(flat_values)
+		for portfolio,_,_,_ in ports.values():
+			for group,value in portfolio.catastrophe_values().items():values[group]=values.get(group,0.)+value
+		key=prefix+'catastrophic_pnl';raw=self.r.get(key);saved=json.loads(raw) if raw else {}
+		from working_timeframes import pnl_ema_timeframe,pnl_live_ema_completion
+		config=dict(retrigger_mode=getattr(self.settings,'catastrophic_pnl_retrigger_mode','while_below_threshold'),min_rise_ratio=self.settings.min_current_latest_rise_to_prev_latest_rise_ratio,working_timeframe=self.settings.working_timeframe,ema_timeframe=pnl_ema_timeframe(self.settings),ema_timeframe_selection=self.settings.ema_timefrmae_for_plotting_pnl_support_resitance,period=self.settings.catastrophic_pnl_ema_period,percent=self.settings.catastrophic_pnl_drop_percent)
+		from working_timeframes import duration
+		legacy_config=dict(working_timeframe=self.settings.working_timeframe,period=config['period'],percent=config['percent'])
+		compatible=({k:v for k,v in (saved.get('config') or {}).items() if k not in ('min_rise_ratio','retrigger_mode')}=={k:v for k,v in config.items() if k not in ('min_rise_ratio','retrigger_mode')}) or (config['ema_timeframe_selection']=='working' and saved.get('config')==legacy_config)
+		monitor=PnlMonitor(config['period'],config['percent'],saved.get('monitor') if compatible else None,working_interval=duration(config['ema_timeframe']),min_rise_ratio=config['min_rise_ratio'])
+		sample=all(pnl_live_ema_completion(p,ticker,completed,self.settings) for ticker,(p,_,_,_) in ports.items())
+		offsets={ticker:len(p.aggregate.trade_events) for ticker,(p,_,_,_) in ports.items()};changed=set()
+		repeat_slot=working_completion_slot((p for p,_,_,_ in ports.values()),completed)
+		mode=getattr(self.settings,'catastrophic_pnl_retrigger_mode','while_below_threshold')
+		for group,value in values.items():
+			event=monitor.observe(group,completed,value,sample,can_trigger=getattr(self.settings,FLAG,True),retrigger_mode=mode,repeat_slot=repeat_slot)
+			if event:
+				selected=[]
+				for ticker,(p,_,_,_) in ports.items():
+					items=p.select_catastrophic_positions(group,event,now)
+					if items:changed.add(ticker);selected.extend(items)
+				event['selected_positions']=selected
+		monitor.observe('__combined__',completed,sum(values.values()),sample,can_trigger=False)
+		pipe=self.r.pipeline(transaction=True);targets={}
+		for ticker in changed:
+			p,stamp,ledger,zones=ports[ticker];p.retry_catastrophic_exits(now);p.record(now.to_pydatetime())
+			targets[ticker]=self.save_portfolio(ticker,p,stamp,ledger,zones,check,writer=pipe,event_offset=offsets[ticker])
+		pipe.set(key,json.dumps(dict(config=config,monitor=monitor.snapshot(),last_events=monitor.events),allow_nan=False))
+		check();pipe.execute()
+		return [dict(ticker=ticker,catastrophic_pnl_exit=True,**net.reconcile(ticker,target,now)) for ticker,target in targets.items()]
